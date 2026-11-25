@@ -110,6 +110,9 @@ export interface WorkDeskApi {
   templateDelete(id: string): Promise<DeskTemplate[]>
   templateDuplicate(id: string): Promise<DeskTemplate[]>
   templateMove(id: string, delta: -1 | 1): Promise<DeskTemplate[]>
+  /** the steps of every pull request's checklist before Approve / Ready for review */
+  prSteps(): Promise<string[]>
+  prStepsEdit(steps: string[]): Promise<string[]>
   scheduleTemplate(id: string, templateId: string): Promise<Schedule[]>
   readNotes(todoId: string): Promise<string>
   saveNotes(todoId: string, text: string): Promise<void>
@@ -203,6 +206,8 @@ export interface WorkDeskApi {
   /** the newest entries of a WorkDesk's event log, newest first */
   deskEvents(deskId: string, limit?: number): Promise<DeskEvent[]>
   parkDesk(deskId: string): Promise<AppState>
+  /** archive a WorkDesk (it is parked too) or move it back to Working */
+  archiveDesk(deskId: string, archived: boolean): Promise<AppState>
   /** list the WorkDesk apart until then (ms since the epoch); `null` brings it back now */
   postponeDesk(deskId: string, until: number | null): Promise<AppState>
   /** live state of the Pull Requests behind review Todos, by `owner/repo#number` */
@@ -320,7 +325,7 @@ export interface WorkDeskApi {
   /** can WorkDesk be the default browser (only the packaged app), and is it */
   defaultBrowser(): Promise<{ canBe: boolean; isDefault: boolean }>
   makeDefaultBrowser(): Promise<{ canBe: boolean; isDefault: boolean }>
-  onMenuAction(listener: (action: 'park-all' | 'reactivate-all' | 'reload-page' | 'close-pane' | 'new-tab' | 'page-devtools' | 'palette' | 'reopen-closed' | 'definition' | 'capture-todo' | 'what-next' | `open-desk:${string}`) => void): () => void
+  onMenuAction(listener: (action: 'park-all' | 'reactivate-all' | 'reload-page' | 'close-pane' | 'new-tab' | 'page-devtools' | 'palette' | 'reopen-closed' | 'definition' | 'capture-todo' | 'what-next' | 'queue-done' | 'queue-later' | `open-desk:${string}`) => void): () => void
   renameDesk(deskId: string, name: string): Promise<AppState>
   setDeskStage(deskId: string, stage: Stage | 'auto'): Promise<AppState>
   /** group the list of tabs of the WorkDesk by branch, or not */
@@ -598,6 +603,8 @@ export const IPC = {
   templatesList: 'templates:list',
   templateSave: 'templates:save',
   templateEdit: 'templates:edit',
+  prSteps: 'pr-steps:list',
+  prStepsEdit: 'pr-steps:edit',
   templateDelete: 'templates:delete',
   templateDuplicate: 'templates:duplicate',
   templateMove: 'templates:move',
@@ -667,6 +674,7 @@ export const IPC = {
   deskEvents: 'desks:events',
   recentEvents: 'desks:recent-events',
   parkDesk: 'desks:park',
+  archiveDesk: 'desks:archive',
   postponeDesk: 'desks:postpone',
   prTodoStates: 'prtodos:get',
   refreshPrTodos: 'prtodos:refresh',

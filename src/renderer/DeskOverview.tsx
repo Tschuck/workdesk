@@ -16,7 +16,8 @@ const SECTIONS: { id: SidebarSection; label: string }[] = [
   { id: 'reviews', label: 'Pull requests' },
   { id: 'closable', label: 'Can be cleared' },
   { id: 'planned', label: 'Planned' },
-  { id: 'postponed', label: 'Postponed' }
+  { id: 'postponed', label: 'Postponed' },
+  { id: 'archive', label: 'Archive' }
 ]
 
 function ago(ms: number): string {

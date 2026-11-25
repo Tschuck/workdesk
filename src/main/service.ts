@@ -15,6 +15,7 @@ import { deriveDeskStage } from './domain/review'
 import { unifyDesk } from './domain/migrate-unify'
 import { clearOverride, initialStage, setStageByHand } from './domain/stage'
 import { placeInDesk, stepInDesk, deskNoteId } from './domain/desk-todos'
+import { DEFAULT_PR_STEPS, followPr, missingPrSteps, type PrNow } from './domain/pr-steps'
 import { setRepeat, spawnNext, type Repeat } from './domain/recurrence'
 import { advance, createSchedule, dueSchedules, pause, resume, retarget, type Schedule } from './domain/schedule'
 import { allTemplates, fromTemplate, templateById, type DeskTemplate } from './domain/templates'
@@ -41,6 +42,7 @@ export class WorkDeskService {
   private schedules: Schedule[] = []
   /** the user's own templates (the built-in ones are in `domain/templates.ts`) */
   private userTemplates: DeskTemplate[] = []
+  private prStepTitles: string[] = DEFAULT_PR_STEPS
   readonly claudeSessions: ClaudeSessions
   /** what each Claude session in a Pane did last (from its hooks); lives while the app runs */
   readonly claudeActivity = new Map<string, ClaudeActivity>()
@@ -68,6 +70,8 @@ export class WorkDeskService {
     // WorkDesks from before they were all alike: no type, a list of pull requests (the files are written again when a WorkDesk is saved)
     this.desks = (await this.status.readDesks()).map((d) => ({ ...unifyDesk(d), signals: [] }))
     this.userTemplates = await this.status.readTemplates()
+    const prSteps = await this.status.readPrSteps()
+    this.prStepTitles = Array.isArray(prSteps) ? prSteps.filter((s) => typeof s === 'string') : DEFAULT_PR_STEPS
     this.schedules = await this.status.readSchedules()
     // a schedule whose template is gone is paused, with the reason
     const checked = pauseMissingTemplates(this.schedules, allTemplates(this.userTemplates))
@@ -164,6 +168,19 @@ export class WorkDeskService {
 
   async moveTemplate(id: string, delta: -1 | 1): Promise<DeskTemplate[]> {
     return this.saveTemplates(moveTemplate(this.userTemplates, id, delta))
+  }
+
+  /** The steps of every Pull Request's checklist before the last one (Approve or Ready for review). */
+  prSteps(): string[] {
+    return this.prStepTitles
+  }
+
+  /** Change the steps for the next Pull Requests; the checklists there are now stay as they are. */
+  async editPrSteps(steps: readonly string[]): Promise<string[]> {
+    const clean = steps.map((s) => String(s).trim()).filter(Boolean)
+    await this.status.writePrSteps(clean)
+    this.prStepTitles = clean
+    return clean
   }
 
   /** Deleting a template pauses the schedules that use it, and says why. WorkDesks made from it are not touched. */
@@ -456,7 +473,25 @@ export class WorkDeskService {
     await this.status.writeDesk(full)
     this.desks = [...this.desks, full]
     await this.record(full.id, [{ type: 'started', text: 'WorkDesk started' }])
-    return this.saveTodos(this.todos.map((t) => (todoIds.includes(t.id) ? { ...t, deskId: full.id, list: 'today' as const, postponedUntil: undefined } : t)))
+    await this.saveTodos(this.todos.map((t) => (todoIds.includes(t.id) ? { ...t, deskId: full.id, list: 'today' as const, postponedUntil: undefined } : t)))
+    return this.addPrSteps(full.id)
+  }
+
+  /** The steps of a Pull Request of the WorkDesk follow what GitHub says of it (see `followPr`). */
+  async followPrSteps(deskId: string, pr: string, now: PrNow): Promise<void> {
+    const { todos, added } = followPr(this.todos, deskId, pr, now, this.now(), () => randomUUID())
+    if (todos === this.todos) return
+    if (added.length > 0) await this.updateDesk(deskId, (d) => ({ ...d, todoIds: [...d.todoIds, ...added.map((t) => t.id)] }))
+    await this.saveTodos([...todos])
+  }
+
+  /** The checklist of each Pull Request of the WorkDesk that has none yet, after its other Todos. */
+  private async addPrSteps(deskId: string): Promise<AppState> {
+    const desk = this.desks.find((d) => d.id === deskId)
+    const steps = desk ? missingPrSteps(desk, this.todos, () => randomUUID(), this.now(), this.prStepTitles) : []
+    if (steps.length === 0) return this.state()
+    await this.updateDesk(deskId, (d) => ({ ...d, todoIds: [...d.todoIds, ...steps.map((t) => t.id)] }))
+    return this.saveTodos([...this.todos, ...steps])
   }
 
   /** Put a Pull request or ticket into an open WorkDesk; one that another WorkDesk has, or a second one for a Review WorkDesk, is refused. */
@@ -466,7 +501,7 @@ export class WorkDeskService {
     const holder = this.desks.find((d) => (d.items ?? []).some((i) => i.kind === item.kind && i.id === item.id))
     if (holder) throw new Error(holder.id === deskId ? `"${item.title}" is in this WorkDesk already` : `"${item.title}" is already in the WorkDesk "${holder.name}"`)
     await this.updateDesk(deskId, (d) => ({ ...d, items: [...(d.items ?? []), item] }))
-    return this.state()
+    return this.addPrSteps(deskId)
   }
 
   /** Take a Pull request or ticket out of a WorkDesk; it is offered on the dashboard again. */
@@ -560,6 +595,18 @@ export class WorkDeskService {
     if (!desk) throw new Error(`Unknown WorkDesk ${id}`)
     if (desk.presence === 'parked' || desk.presence === 'planned') return this.state()
     return this.saveDesks(this.desks.map((d) => (d.id === id ? park(d) : d)))
+  }
+
+  /** Archive a WorkDesk (put it away for later; the caller parks it) or move it back to Working. */
+  async archiveDesk(id: string, archived: boolean): Promise<AppState> {
+    if (!this.desks.some((d) => d.id === id)) throw new Error(`Unknown WorkDesk ${id}`)
+    return this.saveDesks(
+      this.desks.map((d) => {
+        if (d.id !== id) return d
+        const { archived: _, ...rest } = d
+        return archived ? { ...rest, archived: true as const } : rest
+      })
+    )
   }
 
   /** Put a WorkDesk out of the way until then (ms since the epoch), or bring it back now (`null`). Nothing is shut down: it can be parked as well. */

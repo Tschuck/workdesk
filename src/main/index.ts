@@ -513,6 +513,14 @@ function registerIpc({ orchestrator, settings, remote, browserSessions, pagePerm
     await shutDown(id)
     return service.parkDesk(id)
   })
+  ipcMain.handle(IPC.archiveDesk, async (_e, id: string, archived: unknown) => {
+    // archived is put away: what runs in it is shut down like a park
+    if (archived === true) {
+      await shutDown(id)
+      await service.parkDesk(id)
+    }
+    return service.archiveDesk(String(id), archived === true)
+  })
   ipcMain.handle(IPC.postponeDesk, (_e, id: string, until: unknown) => service.postponeDesk(String(id), typeof until === 'number' ? until : null))
   ipcMain.handle(IPC.parkAllPreflight, (_e, ids?: string[]) => parkAll.preflight(Array.isArray(ids) ? ids.map(String) : undefined))
   ipcMain.handle(IPC.parkAll, async (_e, quit: boolean, ids?: string[]) => {
@@ -1286,6 +1294,8 @@ app.whenReady().then(async () => {
     return state
   })
   ipcMain.handle(IPC.templatesList, () => service.listTemplates())
+  ipcMain.handle(IPC.prSteps, () => service.prSteps())
+  ipcMain.handle(IPC.prStepsEdit, (_e, steps: unknown) => service.editPrSteps(Array.isArray(steps) ? steps.map(String) : []))
   ipcMain.handle(IPC.templateSave, async (_e, deskId: string, name: string, kindsOnly: boolean) => service.saveTemplate(String(deskId), String(name), await layouts.get(String(deskId)), !!kindsOnly))
   ipcMain.handle(IPC.templateEdit, (_e, id, patch: { name?: string; stage?: import('./domain/types').Stage; todos?: string[] }) => service.editTemplate(String(id), { name: patch.name, stage: patch.stage, todos: patch.todos }))
   ipcMain.handle(IPC.templateDelete, (_e, id) => service.deleteTemplate(String(id)))
@@ -1542,6 +1552,10 @@ app.whenReady().then(async () => {
             // the name on the clipboard, looked up as a class / interface / const … in the files of the WorkDesk
             // the key itself is taken in the windows' before-input-event (a page would swallow it); the menu only shows it
             { label: 'Go to Definition…', accelerator: 'CmdOrCtrl+D', registerAccelerator: process.platform !== 'darwin', click: () => BrowserWindow.getAllWindows()[0]?.webContents.send(IPC.menuAction, 'definition') },
+            { type: 'separator' },
+            // the Queue: the row of the WorkDesk on screen, then on to the next one
+            { label: 'Done, Next in the Queue', accelerator: 'CmdOrCtrl+Shift+Enter', click: () => BrowserWindow.getAllWindows()[0]?.webContents.send(IPC.menuAction, 'queue-done') },
+            { label: 'Later, Next in the Queue', accelerator: 'CmdOrCtrl+Shift+L', click: () => BrowserWindow.getAllWindows()[0]?.webContents.send(IPC.menuAction, 'queue-later') },
             { type: 'separator' },
             { label: 'Reload Page', accelerator: 'CmdOrCtrl+R', click: () => BrowserWindow.getAllWindows()[0]?.webContents.send(IPC.menuAction, 'reload-page') },
             { type: 'separator' },

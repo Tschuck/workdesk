@@ -26,6 +26,8 @@ The top of a WorkDesk's Details page has its Todos as a checklist.
 - Type a title and press Enter to add one. Tick to resolve. Drag a row (or use the arrows) to reorder.
 - **due** sets a due time. **✕** takes the Todo out of the WorkDesk and deletes it, after an inline *Delete / Keep* question.
 - Click a title for the Todo's details on the right.
+- Each **pull request** that comes into a WorkDesk (connected, started from, or `workdesk pr add`) adds its steps to the checklist, after the Todos it has: *Run the Claude review #N*, *Go through Claude's comments #N*, *Self review #N*, then *Approve #N* for one you review or *Ready for review #N* for your own. *Settings → Templates → Pull request steps* changes the steps before the last one (one per line, `pr-steps.json` in the Status Repo) for the next pull requests; checklists that exist stay as they are.
+- The steps follow GitHub: *Approve* is ticked once you approved, *Ready for review* once the pull request left draft, and every step once it is merged or closed. When you are asked to review again (or the author answered your comments) after every step was done, *Review again #N* and *Approve #N* are added. Steps of a merged pull request do not keep a WorkDesk from *Done* or *Can be cleared*, and *Save as template…* leaves them out.
 - A folded **Note** on the Details page is a markdown scratch note for the whole WorkDesk (autosaved, `notes/desk-<desk>.md` in the Status Repo). It starts open when it has text. Clearing the WorkDesk archives it as `desk-note.md`.
 
 ## Due dates and reminders

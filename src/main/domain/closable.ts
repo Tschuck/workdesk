@@ -16,7 +16,8 @@ export function closableDeskIds(desks: readonly WorkDesk[], todos: readonly Todo
     // a pull request that was merged or closed is known from what the review last saw, when the watcher has not read it
     const seenDone = new Map((d.reviews ?? []).map((r) => [`${r.owner}/${r.repo}#${r.number}`, r.snapshot && r.snapshot.state !== 'open']))
     if (!ids.every((id) => (prs[id] ? prs[id]!.state !== 'open' : seenDone.get(id) === true))) continue
-    if (todos.some((t) => t.deskId === d.id && !t.resolved)) continue
+    // the steps of the pull requests are over with them
+    if (todos.some((t) => t.deskId === d.id && !t.resolved && !t.pr)) continue
     out.add(d.id)
   }
   return out

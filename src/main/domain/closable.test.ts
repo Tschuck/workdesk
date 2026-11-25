@@ -13,6 +13,8 @@ describe('WorkDesks that can be cleared', () => {
     const todos = [todo('a', '4', false), todo('b', '1', true)]
     // 1 is done; 2 is open; 3 is not known; 4 has an open Todo; 5 is planned; 6 has no pull request; 7 has an open one
     expect([...closableDeskIds(desks, todos, states)]).toEqual(['1'])
+    // an open step of a merged pull request does not keep it
+    expect([...closableDeskIds([desk('1')], [{ ...todo('s', '1', false), pr: 'o/r#1' }], states)]).toEqual(['1'])
   })
   it('know a reviewed pull request from what the review saw last', () => {
     const d = desk('9', { items: [], reviews: [{ owner: 'o', repo: 'r', number: 9, url: 'u', snapshot: { state: 'merged' } as never }] })
@@ -33,5 +35,11 @@ describe('the section for WorkDesks that can be cleared', () => {
     expect(sidebarOrder(desks, closable).map((o) => o.desk.id)).toEqual(['live', 'w', 'c', 'p', 'n', 'z'])
     // without the set nothing changes
     expect(sectionOf(base('c'))).toBe('live')
+  })
+  it('lists archived WorkDesks last, whatever they are doing, also with a Signal', () => {
+    const signal = { id: 's', type: 'claude-needs-input' as const, at: 1, read: false }
+    const desks = [base('a', { archived: true, signals: [signal] }), base('live'), base('w', { stage: 'waiting', archived: true }), base('z', { postponedUntil: Date.now() + 10_000 })]
+    expect(desks.map((d) => sectionOf(d, Date.now(), new Set(['w'])))).toEqual(['archive', 'live', 'archive', 'postponed'])
+    expect(sidebarOrder(desks).map((o) => o.desk.id)).toEqual(['live', 'z', 'a', 'w'])
   })
 })

@@ -100,7 +100,7 @@ afterEach(async () => {
 })
 
 describe('GitHub PR Source and Review WorkDesks', () => {
-  it('goes from Candidate to Review WorkDesk with a checked-out head Branch, without making a Todo', async () => {
+  it('goes from Candidate to Review WorkDesk with a checked-out head Branch, without making a Todo of the PR (only its steps)', async () => {
     const [cand] = await sources.candidates(GITHUB_SOURCE_ID)
     expect(cand).toMatchObject({ id: 'o/app#7', title: 'Fix it' })
 
@@ -110,7 +110,8 @@ describe('GitHub PR Source and Review WorkDesks', () => {
     expect(desk).toMatchObject({ stage: 'to-review', id: 'review-app-7', items: [PR] })
     expect(desk.branches).toHaveLength(1)
     expect(await realRepoGit.currentBranch(desk.branches[0].path)).toBe('fix-it')
-    expect(after.todos).toEqual([])
+    expect(after.todos.map((t) => [t.pr, t.step])).toEqual([['o/app#7', undefined], ['o/app#7', undefined], ['o/app#7', undefined], ['o/app#7', 'approve']])
+    expect(desk.todoIds).toEqual(after.todos.map((t) => t.id))
     await expect(startReview(true)).rejects.toThrow(/already in a WorkDesk/)
   })
 

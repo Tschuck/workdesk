@@ -42,6 +42,8 @@ A WorkDesk is a row of **tabs**, and a tab is a tiling of **panes** (terminal, b
 | `Opt+Tab` | the tab you used before; hold Option and press Tab again to go further back |
 | `⌘P` | command palette |
 | `⌘\` | hide or show the left panel |
+| `⌘⇧Enter` | Queue: the Todo of the WorkDesk on screen is done (or its Signal read); open the next row |
+| `⌘⇧L` | Queue: later for the WorkDesk on screen; open the next row |
 | `⌥⌘T` | capture a Todo from any app |
 | `⌥⌘Q` | quit and stop all terminals |
 | `Shift+Enter` in a terminal | a new line instead of submitting |

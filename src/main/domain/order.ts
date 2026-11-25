@@ -48,13 +48,14 @@ export const isOwnPr = (desk: WorkDesk, item: { id: string; role?: 'review' | 'm
 export const prAuthors = (desk: WorkDesk): string[] =>
   [...new Set((desk.items ?? []).flatMap((i) => (i.kind === 'pr' && i.author && !isOwnPr(desk, i) ? [i.author] : [])))]
 
-export type SidebarSection = 'live' | 'waiting' | 'reviews' | 'closable' | 'planned' | 'postponed'
+export type SidebarSection = 'live' | 'waiting' | 'reviews' | 'closable' | 'planned' | 'postponed' | 'archive'
 
 /**
  * The part of the left panel a WorkDesk is listed in, by what it is doing. Parked is no section: a parked WorkDesk stays in the
- * one it belongs to. A Signal brings a waiting or postponed WorkDesk back out, since somebody answered.
+ * one it belongs to. A Signal brings a waiting or postponed WorkDesk back out, since somebody answered; an archived one stays put.
  */
 export function sectionOf(desk: WorkDesk, now: number = Date.now(), closable?: ReadonlySet<string>): SidebarSection {
+  if (desk.archived) return 'archive'
   if (isPostponed(desk, now)) return 'postponed'
   if (desk.presence === 'planned') return 'planned'
   // everything it was about is done: it can be cleared (a Signal does not change that)
@@ -79,10 +80,10 @@ export function orderSection(desks: readonly WorkDesk[]): OrderedDesk[] {
     .map((desk) => ({ desk, dimmed: desk.presence === 'planned' || desk.presence === 'parked' }))
 }
 
-/** The WorkDesks as the left panel lists them (and as ⌘1…⌘9 number them): the ones in use, the waiting, the pull requests, the planned, then the postponed. */
+/** The WorkDesks as the left panel lists them (and as ⌘1…⌘9 number them): the ones in use, the waiting, the pull requests, the planned, the postponed, then the archived. */
 export function sidebarOrder(desks: readonly WorkDesk[], closable?: ReadonlySet<string>): OrderedDesk[] {
   const now = Date.now()
-  return (['live', 'waiting', 'reviews', 'closable', 'planned', 'postponed'] as const).flatMap((s) => orderSection(desks.filter((d) => sectionOf(d, now, closable) === s)))
+  return (['live', 'waiting', 'reviews', 'closable', 'planned', 'postponed', 'archive'] as const).flatMap((s) => orderSection(desks.filter((d) => sectionOf(d, now, closable) === s)))
 }
 
 export function orderDesks(desks: readonly WorkDesk[]): OrderedDesk[] {

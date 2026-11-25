@@ -18,9 +18,10 @@ export interface SidebarPanels {
   closable: boolean
   /** WorkDesks for pull requests of colleagues */
   reviews: boolean
+  archive: boolean
 }
 
-export const OPEN_PANELS: SidebarPanels = { activity: true, claude: true, performance: true, desks: true, waiting: true, planned: true, postponed: false, closable: true, reviews: true }
+export const OPEN_PANELS: SidebarPanels = { activity: true, claude: true, performance: true, desks: true, waiting: true, planned: true, postponed: false, closable: true, reviews: true, archive: false }
 
 export interface AppSettings {
   quit: QuitBehavior

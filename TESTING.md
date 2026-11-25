@@ -3,6 +3,19 @@
 Everything below passed the type check, the unit tests and the build, but was **not looked at in the running app**.
 Tick what works, note what does not. Newest work first.
 
+## Queue, pull request steps and Archive
+- [ ] A pull request added to a WorkDesk (`pr add`, started from a pull request, a review) gets its steps in the checklist, after the Todos it had; a second add does not add them twice
+- [ ] Settings → Templates → **Pull request steps**: changing the lines is used for the next pull request; the last step stays Approve / Ready for review
+- [ ] Approve is ticked after approving on GitHub; Ready for review after a draft is marked ready; all steps after a merge; Review again + Approve after a re-review request
+- [ ] A merged WorkDesk with open steps still goes to *Can be cleared* / Done
+- [ ] Left panel **WorkDesks | Queue** tabs: remembered over a restart; Queue rows show the Signal or the next Todo, the WorkDesk under it
+- [ ] Queue: ✓ and the clock on hover and on the active row; right-click: Done, Later, Keep as Todo (Signal rows only)
+- [ ] `⌘⇧Enter` / `⌘⇧L` from a terminal and from a web page: done or later, then the next row opens; on the Dashboard only the first row opens
+- [ ] Opening a Signal row and pressing `⌘⇧Enter` once does not tick the Todo under it
+- [ ] A WorkDesk with Claude working sinks to the end of the Queue (*Claude works*) and comes back up when Claude asks or finishes
+- [ ] Right-click → **Archive** parks the WorkDesk and lists it under Archive (folded at first); *Move to Working* brings it back; a Signal on it shows a red number but does not move it; it is not in the Queue
+- [ ] `workdesk todo next` and `todo done next` in a WorkDesk terminal
+
 ## Sidebar
 - [ ] First section is called **Working (N)** and N is the number of desks in it
 - [ ] Sections Waiting / Planned / Postponed: counts, folding, a Signal brings a desk back into Working

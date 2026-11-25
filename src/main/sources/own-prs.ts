@@ -28,6 +28,13 @@ export async function trackOwnPrs(
 ): Promise<void> {
   let known = lastRead.get(service)
   if (!known) lastRead.set(service, (known = new Map()))
+  // the steps of each pull request follow what was read (draft: also what was read the round before)
+  for (const t of targets) {
+    const w = read.get(t.id)
+    if (!w) continue
+    const again = !!(w.snapshot.reviewRequested || w.snapshot.answered)
+    await service.followPrSteps(t.deskId, t.id, { state: w.state.state, draft: w.state.draft, wasDraft: known.get(t.id)?.draft, myReview: w.state.myReview, again })
+  }
   for (const [id, w] of read) known.set(id, { ...w.state, changesBy: w.snapshot.changesBy, requested: w.snapshot.requested })
 
   // first whose they are: somebody else's pull request is to be reviewed, and tells nothing of the kind of your own
@@ -55,7 +62,8 @@ export async function trackOwnPrs(
     const states = own.flatMap((i) => known!.get(i.id) ?? [])
     // one of them was never read: it cannot be told where the WorkDesk stands
     if (states.length < own.length) continue
-    const openTodos = service.getState().todos.some((t) => desk.todoIds.includes(t.id) && !t.resolved)
+    // the steps of a pull request that is merged or closed are over with it
+    const openTodos = service.getState().todos.some((t) => desk.todoIds.includes(t.id) && !t.resolved && !t.pr)
     const stage = ownPrsFinished(states) ? (openTodos ? undefined : ('done' as const)) : ownPrStage(states)
     if (stage && stage !== desk.stage) await service.updateDesk(deskId, (d) => ({ ...d, stage }))
   }

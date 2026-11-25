@@ -30,6 +30,8 @@ interface Props {
   onStart: (deskId: string) => void
   /** park a running WorkDesk: shut down what runs in it, keep everything else */
   onPark: (deskId: string) => void
+  /** put the WorkDesk away under Archive (parks it), or move it back to Working */
+  onArchive: (deskId: string, archived: boolean) => void
   /** ask until when to put the WorkDesk aside */
   onPostpone: (deskId: string) => void
   /** end a postponement now */
@@ -63,7 +65,7 @@ function Branches({ nodes, depth }: { nodes: BranchNode[]; depth: number }) {
 const shortcutLabel = (n: number): string => (n >= 0 && n < 9 ? `⌘${n + 1}` : '')
 
 /** One box per WorkDesk; a press anywhere in it opens the WorkDesk, and it can be dragged to reorder. */
-export function Sidebar({ desks, numbering, pins, onOpenPinned, activeId, onSelect, onMove, onMarkRead, onMarkUnread, onStart, onPark, onPostpone, onBringBack, onSaveTemplate, onCombine, onClear, closable, deleting }: Props) {
+export function Sidebar({ desks, numbering, pins, onOpenPinned, activeId, onSelect, onMove, onMarkRead, onMarkUnread, onStart, onPark, onArchive, onPostpone, onBringBack, onSaveTemplate, onCombine, onClear, closable, deleting }: Props) {
   const [frozen, setFrozen] = useState<string[] | null>(null)
   const [dragging, setDragging] = useState<string>()
   // the right-click menu of a WorkDesk
@@ -167,6 +169,7 @@ export function Sidebar({ desks, numbering, pins, onOpenPinned, activeId, onSele
             : menuDesk.presence === 'parked'
               ? { label: 'Start again (wake it up)', onClick: () => onStart(menuDesk.id) }
               : { label: 'Pause (park)', onClick: () => onPark(menuDesk.id) },
+          menuDesk.archived ? { label: 'Move to Working', onClick: () => onArchive(menuDesk.id, false) } : { label: 'Archive', onClick: () => onArchive(menuDesk.id, true) },
           isPostponed(menuDesk) ? { label: 'Bring back now', onClick: () => onBringBack(menuDesk.id) } : { label: 'Postpone…', onClick: () => onPostpone(menuDesk.id) },
           unread > 0 ? { label: `Mark as read (${unread})`, onClick: () => onMarkRead(menuDesk.id) } : { label: 'Mark as unread', onClick: () => onMarkUnread(menuDesk.id) },
           ...(closable?.has(menuDesk.id) ? [{ label: 'Clear this WorkDesk…', onClick: () => onClear(menuDesk.id) }] : []),

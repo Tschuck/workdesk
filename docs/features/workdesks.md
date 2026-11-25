@@ -48,7 +48,7 @@ From top to bottom:
 - **Header:** the title and four icons (hide the panel, refresh everything, Browser, Settings), then the clock. Hover the clock for the date and the week of the year. Pinned browser tabs of the Browser page appear as small icons here.
 - **Profile selector:** the Profile in view. See [Profiles](./profiles.md).
 - **Pages of the Profile:** Dashboard, Work Items, Files, Time, Orchestrator.
-- **WorkDesks,** in sections by what each is doing (below).
+- **WorkDesks | Queue:** two tabs above the list (remembered). *WorkDesks* lists them in sections by what each is doing (below); *Queue* lists what to do next in them (see [The Queue](#the-queue)).
 - **At the bottom:** Activity (the newest events of all WorkDesks), Claude usage, and Performance (memory and CPU; click to open the page).
 
 ### The sections
@@ -61,6 +61,7 @@ From top to bottom:
 | **Can be cleared** | Everything they were about is done: pull requests merged or closed, Todos resolved. |
 | **Planned** | Not started yet. |
 | **Postponed** | Set aside until a time you chose. |
+| **Archive** | Put away for later use (right-click → *Archive*; back with *Move to Working*). Archiving parks it. Starts folded. A Signal does not bring it back: it only shows its red number. |
 
 Rules worth knowing:
 
@@ -74,7 +75,18 @@ Rules worth knowing:
 
 ### The right-click menu
 
-*Start* / *Start again (wake it up)*, *Pause (park)*, *Bring back now*, *Postpone…*, *Mark as read* / *Mark as unread* (the latter gives a WorkDesk a red 1 until you open it), *Clear this WorkDesk…*, *Combine with another WorkDesk…* and *Save as template…*.
+*Start* / *Start again (wake it up)*, *Pause (park)*, *Archive* / *Move to Working*, *Bring back now*, *Postpone…*, *Mark as read* / *Mark as unread* (the latter gives a WorkDesk a red 1 until you open it), *Clear this WorkDesk…*, *Combine with another WorkDesk…* and *Save as template…*.
+
+### The Queue
+
+The *Queue* tab has one row per WorkDesk that has something for you: an open Signal (a question or news that came in) or else the first open Todo of its checklist, with the WorkDesk under it (and its next Todo when the row is a Signal). They are in the order of the sections; archived, postponed and clearable WorkDesks are left out, and WorkDesks without an open Todo or Signal too.
+
+- A click opens the WorkDesk on its tab.
+- **Done, next** (✓ on the row, or `⌘⇧Enter` for the WorkDesk on screen) ticks the Todo, or marks the Signal read, and opens the next row. When the Queue opened the WorkDesk for a Signal, the first `⌘⇧Enter` only goes on: opening it read the Signal, and the Todo under it is not ticked unseen.
+- **Later, next** (the clock, or `⌘⇧L`) puts the WorkDesk at the end of the Queue until a new Signal comes, and opens the next row. It is forgotten when the app restarts.
+- A WorkDesk where Claude is working goes to the end too (*Claude works*), and comes back up when Claude finishes or asks something.
+- Away from a WorkDesk of the Queue the two keys only open the first row.
+- Right-click a Signal row for **Keep as Todo**: its text becomes the first Todo of the WorkDesk and the Signal is read.
 
 ## Combine WorkDesks
 

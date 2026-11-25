@@ -165,6 +165,12 @@ export class StatusRepos {
   readTemplates(): Promise<DeskTemplate[]> {
     return this.home.readTemplates()
   }
+  readPrSteps(): Promise<string[] | undefined> {
+    return this.home.readPrSteps()
+  }
+  writePrSteps(steps: readonly string[]): Promise<void> {
+    return this.home.writePrSteps(steps)
+  }
   writeTemplates(t: readonly DeskTemplate[]): Promise<void> {
     return this.home.writeTemplates(t)
   }

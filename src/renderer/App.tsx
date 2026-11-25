@@ -63,6 +63,8 @@ import { useTemplates } from './TemplatesSettings'
 import { SaveTemplateDialog } from './SaveTemplateDialog'
 import { whatNext } from '../main/domain/what-next'
 import { ICONS } from './Icons'
+import { QueueList, type QueueAction } from './QueueList'
+import { nextRow, queue } from '../main/domain/queue'
 import { RefreshButton } from './RefreshButton'
 import { ProfileSelector } from './ProfileSelector'
 import { defaultConfig, filterState, signalCounts, type ProfilesConfig } from '../main/domain/profiles'
@@ -116,6 +118,22 @@ export function App() {
       /* not remembered */
     }
   }, [])
+  // the left panel lists the WorkDesks, or the Queue of what to do next in them
+  const [sideView, setSideViewState] = useState<'desks' | 'queue'>(() => {
+    try {
+      return localStorage.getItem('workdesk.sideView') === 'queue' ? 'queue' : 'desks'
+    } catch {
+      return 'desks'
+    }
+  })
+  const setSideView = (view: 'desks' | 'queue') => {
+    setSideViewState(view)
+    try {
+      localStorage.setItem('workdesk.sideView', view)
+    } catch {
+      /* not remembered */
+    }
+  }
   // the tab the Work Items were left on
   const [workTab, setWorkTab] = useState<WorkTab>('todos')
   const [error, setError] = useState<string>()
@@ -135,6 +153,19 @@ export function App() {
   // the WorkDesks everything of which is done: the pull requests merged or closed, the Todos resolved
   const livePrs = useLivePrStates()
   const closable = useMemo(() => closableDeskIds(state.desks, state.todos, livePrs), [state.desks, state.todos, livePrs])
+  // the Queue: WorkDesks put back with Later (runtime only, a restart starts the round again)
+  const [skippedAt, setSkippedAt] = useState<Record<string, number>>({})
+  // the WorkDesks where a Claude is working: read while the Queue is shown, again on each change and every few seconds
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
+  useEffect(() => {
+    if (sideView !== 'queue') return
+    let alive = true
+    const load = () => void window.workdesk.claudeOverview().then((rows) => alive && setBusy(new Set(rows.filter((r) => r.state === 'working').map((r) => r.deskId))), () => undefined)
+    load()
+    const timer = setInterval(load, 5000)
+    return () => ((alive = false), clearInterval(timer))
+  }, [sideView, state.desks])
+  const queueRows = useMemo(() => queue(state.desks, state.todos, Date.now(), { closable, skippedAt, busy }), [state.desks, state.todos, closable, skippedAt, busy])
   // "Park all" of a section of the left panel: only these WorkDesks
   const [parkingWaiting, setParkingWaiting] = useState<string[]>()
   // the WorkDesk the time to postpone it to is asked for
@@ -203,6 +234,7 @@ export function App() {
       else if (a === 'capture-todo') setCapturing(true)
       else if (a.startsWith('open-desk:')) selectDeskRef.current(a.slice('open-desk:'.length))
       else if (a === 'what-next') setSelection({ kind: 'dashboard' })
+      else if (a === 'queue-done' || a === 'queue-later') void queueActRef.current(selectionRef.current.kind === 'desk' ? selectionRef.current.id : undefined, a === 'queue-done' ? 'done' : 'later')
       else if (a === 'reload-page') reloadShownPage()
       else if (a === 'page-devtools') toggleShownPageDevTools()
       else if (a === 'palette') setPalette((p) => !p)
@@ -237,7 +269,7 @@ export function App() {
     if (!before) return
     // not the WorkDesk you are working in, and not one you said to leave alone
     const here = selectionRef.current.kind === 'desk' ? selectionRef.current.id : undefined
-    const moved = enteredWaiting(before, state.desks).filter((d) => d.id !== here && !isWaitingSkipped(d.id))
+    const moved = enteredWaiting(before, state.desks).filter((d) => d.id !== here && !d.archived && !isWaitingSkipped(d.id))
     if (moved.length === 0) return
     const policy = waitingPolicy()
     if (policy === 'keep') return
@@ -397,6 +429,36 @@ export function App() {
   const selectDeskRef = useRef(selectDesk)
   selectDeskRef.current = selectDesk
 
+  // Done (the step resolved, or the Signal read), Later, or Keep as Todo on a row of the Queue; Done and Later go on to the next row.
+  // From the keyboard it is the row of the WorkDesk on screen; elsewhere the keys only open the first row, so nothing is done unseen.
+  // what a row showed when the Queue opened its WorkDesk: opening reads its Signals, and Done then means the question, not the step under it
+  const queueShown = useRef<Record<string, 'signal' | 'step'>>({})
+  const openFromQueue = (row: (typeof queueRows)[number]) => {
+    queueShown.current[row.desk.id] = row.signal ? 'signal' : 'step'
+    selectDesk(row.desk.id)
+  }
+  const queueAct = async (deskId: string | undefined, action: QueueAction) => {
+    const row = queueRows.find((r) => r.desk.id === deskId)
+    if (!row) return queueRows[0] && openFromQueue(queueRows[0])
+    const shown = queueShown.current[row.desk.id]
+    delete queueShown.current[row.desk.id]
+    const api = window.workdesk
+    if (action === 'keep') {
+      if (!row.signal) return
+      const s = await api.deskNewTodo(row.desk.id, row.signal.message || row.signal.type.replace(/-/g, ' '))
+      const ids = s.desks.find((d) => d.id === row.desk.id)?.todoIds ?? []
+      if (ids.length > 1) await api.placeDeskTodo(row.desk.id, ids[ids.length - 1], ids[0], false)
+      return run(() => api.markSignalRead(row.desk.id, row.signal!.id))
+    }
+    if (action === 'later') setSkippedAt((s) => ({ ...s, [row.desk.id]: Date.now() }))
+    else if (row.signal) await run(() => api.markSignalRead(row.desk.id, row.signal!.id))
+    else if (row.step && shown !== 'signal') await run(() => api.setTodoResolved(row.step!.id, true))
+    const next = nextRow(queueRows, row.desk.id)
+    if (next) openFromQueue(next)
+  }
+  const queueActRef = useRef(queueAct)
+  queueActRef.current = queueAct
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey && !e.altKey && !e.ctrlKey && !e.shiftKey && e.key === '\\') return (e.preventDefault(), setNavHidden(!navHidden))
@@ -521,7 +583,7 @@ export function App() {
           Orchestrator
         </button>
         {(() => {
-          const shown = panels ?? { desks: true, waiting: true, reviews: true, closable: true, planned: true, postponed: true }
+          const shown = panels ?? { desks: true, waiting: true, reviews: true, closable: true, planned: true, postponed: true, archive: false }
           const now = Date.now()
           const postponed = state.desks.filter((d) => sectionOf(d, now, closable) === 'postponed')
           const waiting = state.desks.filter((d) => sectionOf(d, now, closable) === 'waiting')
@@ -529,6 +591,7 @@ export function App() {
           const closing = state.desks.filter((d) => sectionOf(d, now, closable) === 'closable')
           const planned = state.desks.filter((d) => sectionOf(d, now, closable) === 'planned')
           const live = state.desks.filter((d) => sectionOf(d, now, closable) === 'live')
+          const archived = state.desks.filter((d) => sectionOf(d, now, closable) === 'archive')
           const numbering = sidebarOrder(state.desks, closable).map((o) => o.desk.id)
           const list = (desks: typeof state.desks) => (
             <Sidebar
@@ -541,6 +604,7 @@ export function App() {
               onMove={(id, target) => void run(() => window.workdesk.moveDesk(id, target))}
               onMarkUnread={(id) => void run(() => window.workdesk.markUnread(id))}
               onPark={(id) => void run(() => window.workdesk.parkDesk(id))}
+              onArchive={(id, archived) => void run(() => window.workdesk.archiveDesk(id, archived))}
               onPostpone={setPostponing}
               onSaveTemplate={setSavingTemplate}
               onCombine={setCombining}
@@ -561,6 +625,20 @@ export function App() {
               }}
             />
           )
+          const sideTabs = (
+            <div className="side-tabs" role="tablist">
+              <button role="tab" aria-selected={sideView === 'desks'} className={sideView === 'desks' ? 'active' : ''} title="The WorkDesks, by what they are doing" onClick={() => setSideView('desks')}>WorkDesks</button>
+              <button role="tab" aria-selected={sideView === 'queue'} className={sideView === 'queue' ? 'active' : ''} title="What to do next in each WorkDesk: questions that came in, then the next Todo" onClick={() => setSideView('queue')}>Queue</button>
+            </div>
+          )
+          if (sideView === 'queue')
+            return (
+              <>
+                <div className="nav-divider" />
+                {sideTabs}
+                <QueueList rows={queueRows} activeId={selection.kind === 'desk' ? selection.id : undefined} onSelect={(id) => { const r = queueRows.find((x) => x.desk.id === id); if (r) openFromQueue(r) }} onAct={(id, action) => void queueAct(id, action)} />
+              </>
+            )
           const sectionRow = (desks: WorkDesk[]) => (desks.some((d) => d.presence !== 'planned') ? <div className="desks-actions">{sectionActions(desks)}</div> : null)
           // Park all / Reactivate all of one section: only its WorkDesks, which are those of the Profile in view
           const sectionActions = (desks: WorkDesk[]) => {
@@ -576,6 +654,7 @@ export function App() {
           return (
             <>
               <div className="nav-divider" />
+              {sideTabs}
               <SideSection
                 title={`Working (${live.length})`}
                 className="desks-section"
@@ -623,6 +702,11 @@ export function App() {
                 <SideSection title={`Postponed (${postponed.length})`} className="desks-section" open={shown.postponed} onToggle={togglePanel('postponed')}>
                   {sectionRow(postponed)}
                   {list(postponed)}
+                </SideSection>
+              )}
+              {archived.length > 0 && (
+                <SideSection title={`Archive (${archived.length})`} className="desks-section" open={shown.archive} onToggle={togglePanel('archive')}>
+                  {list(archived)}
                 </SideSection>
               )}
             </>

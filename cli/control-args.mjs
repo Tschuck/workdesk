@@ -16,7 +16,7 @@ export const HELP = `workdesk <group> <command> [options]   (run in a WorkDesk t
   branch add <project> <branch> [--base <branch>]
   branch remove <project> <branch>   takes the folder out of the WorkDesk, keeps the branch
 
-  todo list | add <title> | done <id> | reopen <id>
+  todo list | next | add <title> | done <id|next> | reopen <id>   next: the first open Todo of the checklist (a step of a pull request has its pr)
 
   pr add <url|owner/repo#n> [--title <text>]   a pull request of yours, as a work item of this WorkDesk
 
@@ -53,6 +53,7 @@ export function parseControl(argv) {
     case 'desk.list':
     case 'desk.current':
     case 'todo.list':
+    case 'todo.next':
       return { control, args }
     case 'desk.open':
     case 'desk.park':

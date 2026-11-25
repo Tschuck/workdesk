@@ -27,7 +27,8 @@ export function captureTemplate(id: string, name: string, desk: WorkDesk, todos:
   const title = name.trim()
   if (!title) throw new Error('A template needs a name')
   const byId = new Map(todos.map((t) => [t.id, t]))
-  const open = desk.todoIds.flatMap((tid) => byId.get(tid) ?? []).filter((t) => !t.resolved)
+  // the steps of a pull request come with the next pull request, not with the template
+  const open = desk.todoIds.flatMap((tid) => byId.get(tid) ?? []).filter((t) => !t.resolved && !t.pr)
   const tabs = captureTabs(layout, kindsOnly)
   const stage: Stage = isValidStage(desk.stage) ? desk.stage : 'implement'
   const panes: TemplatePane[] = tabs[0] ? kindsIn(tabs[0].layout) : ['terminal']

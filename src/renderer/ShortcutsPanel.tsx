@@ -15,6 +15,8 @@ const GROUPS: { title: string; rows: [keys: string[][], what: string][] }[] = [
       [[['⌘', 'T']], 'New tab; then choose Terminal or Browser (on the Browser page: a new page tab)'],
       [[['Ctrl', 'Tab'], ['Ctrl', '⇧', 'Tab']], 'Next / previous tab of the WorkDesk'],
       [[['⌘', '1…9']], 'Switch to the WorkDesk at that place in the left panel'],
+      [[['⌘', '⇧', 'Enter']], 'Queue: the step of the WorkDesk on screen is done (or its Signal read); go to the next one'],
+      [[['⌘', '⇧', 'L']], 'Queue: later for the WorkDesk on screen; go to the next one'],
       [[['⌘', 'F']], 'Search in the web page that is shown'],
       [[['⌥', '⌘', 'I']], 'Developer tools of the web page that is shown (⇧ for the app\'s own)'],
       [[['⌘', 'R']], 'Reload the web page that is shown']

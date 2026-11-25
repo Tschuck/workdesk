@@ -113,6 +113,8 @@ export interface WorkDesk {
   presence: Presence
   /** postponed until then (ms since the epoch): listed apart, comes back by itself, and at once on a new Signal */
   postponedUntil?: number
+  /** put away for later: parked and listed under Archive until moved back to Working; a Signal does not bring it back */
+  archived?: true
   /** the list of tabs is in runs per branch (a setting of the WorkDesk, off by default) */
   groupTabsByBranch?: boolean
   /** the Claude Account its terminals run `claude` under (id); none: the default Account */
@@ -161,9 +163,15 @@ export interface Todo {
   /** when the last reminder was raised (epoch ms); a reminder fires once per due or snooze time */
   remindedAt?: number
   source?: TodoSource
+  /** a step of the checklist of a Pull Request (`owner/repo#12`) of its WorkDesk */
+  pr?: string
+  step?: PrStep
   /** the Profile it belongs to; none = Profile #1 (data from before Profiles) */
   profileId?: string
   /** pages attached from the browser */
   refs?: PageRef[]
   createdAt: number
 }
+
+/** The last step of a Pull Request's checklist, followed on GitHub: `approve` for one you review, `ready` for your own. */
+export type PrStep = 'approve' | 'ready'

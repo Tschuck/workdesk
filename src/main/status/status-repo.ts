@@ -114,6 +114,15 @@ export class StatusRepo {
     await this.write(join(this.dir, 'templates.json'), templates)
   }
 
+  /** `pr-steps.json`: the steps of every Pull Request's checklist before the last one; none: the default ones. */
+  async readPrSteps(): Promise<string[] | undefined> {
+    return readJson<string[] | undefined>(join(this.dir, 'pr-steps.json'), undefined)
+  }
+
+  async writePrSteps(steps: readonly string[]): Promise<void> {
+    await this.write(join(this.dir, 'pr-steps.json'), steps)
+  }
+
   async readTodos(): Promise<Todo[]> {
     return readJson<Todo[]>(join(this.dir, 'todos.json'), [])
   }

@@ -27,6 +27,11 @@ Decision: stay on Electron (a Tauri switch would save ~150 MB, not worth it); po
 - [x] Recurring todos (daily, weekdays, weekly)
 - [x] User-managed templates: save a WorkDesk as a template (Stage, open Todos, Tabs and Panes), Settings → Templates to edit, reorder, duplicate, delete
 - [x] Recurring desks
+- [x] Pull request steps as Todos (editable list, following GitHub)
+- [x] Queue in the left panel: one row per WorkDesk, Signals before the next Todo, Done / Later with `⌘⇧Enter` / `⌘⇧L`, Claude-busy WorkDesks last
+- [x] Archive section for WorkDesks put away for later
+- [ ] Queue: select the Todo in Details when a row opens a WorkDesk
+- [ ] Archive: move WorkDesks by dragging between Working and Archive; leave archived ones out of *What next?*
 
 ## 2. Workspace-wide navigation
 - [x] Global command palette (⌘P, not a second one): switch desk, run actions (park, postpone, group by branch), open any file of any desk

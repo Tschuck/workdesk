@@ -136,6 +136,15 @@ describe('control commands', () => {
     expect(await run({ control: 'todo.resolve', args: { desk: 'a', id: 't1' } })).toMatchObject({ ok: true })
   })
 
+  it('tells and resolves the next open Todo of the checklist', async () => {
+    const { run, calls } = setup()
+    expect(await run({ control: 'todo.next', args: { desk: 'a' } })).toEqual({ ok: true, data: { id: 't1', title: 'one', resolved: false } })
+    expect(await run({ control: 'todo.resolve', args: { desk: 'a', id: 'next' } })).toMatchObject({ ok: true, data: { id: 't1' } })
+    expect(calls).toEqual(['resolve t1 true'])
+    expect(await run({ control: 'todo.next', args: { desk: 'b' } })).toEqual({ ok: true, data: null })
+    expect(await run({ control: 'todo.resolve', args: { desk: 'b', id: 'next' } })).toMatchObject({ ok: false, error: expect.stringContaining('No Todo is open') })
+  })
+
   it('needs --root when a WorkDesk has several Branch folders and the terminal is in none', async () => {
     const two = [{ project: 'p', branch: 'b', path: '/wd/a/p' }, { project: 'q', branch: 'b', path: '/wd/a/q' }] as never[]
     const { run } = setup({ desks: () => [desk('a', 'Alpha', two)] })

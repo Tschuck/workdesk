@@ -47,7 +47,7 @@ _Avoid_: task, issue, entry
 
 **Today**:
 The set of WorkDesks in the sidebar: planned ones and started ones. Adding a work item to today creates a planned WorkDesk for it, so there is no Today list and no Backlog. The user's own open Todos that no WorkDesk has are simply the **Todos**; Pull requests and tickets are never Todos, they are offered by the dashboard while they apply.
-_Avoid_: Daily, queue, Backlog
+_Avoid_: Daily, Backlog
 
 **Page reference**:
 A web page (pull request, ticket, CI run, any page) attached to a WorkDesk or to one of its Todos from a browser Pane's address bar, with the title and icon it had. Listed as **Pages** on the WorkDesk's Details page and on the Todo; a click opens it as a Browser Tab of the WorkDesk. Kept with the WorkDesk or Todo in the Status Repo. Not a work item and not a favorite. Also offered in a new tab's *This WorkDesk* list and in the command palette.
@@ -56,6 +56,18 @@ _Avoid_: bookmark (that is a favorite, global), link
 **Desk checklist**:
 The Todos of one WorkDesk in the order of its `todoIds`, shown at the top of its Details page; a Todo can be captured into it with a global shortcut. Not a new kind of item: it is just the WorkDesk's Todos.
 _Avoid_: subtasks
+
+**Pull request steps**:
+The Todos each pull request adds to the desk checklist of its WorkDesk: a list set in the settings, then **Approve** (one to review) or **Ready for review** (your own). A Todo that is a step knows its pull request; Approve, Ready for review and all steps of a merged or closed pull request are ticked from what GitHub says. A step is a Todo, not a work item.
+_Avoid_: tasks, subtasks, PR todo
+
+**Queue**:
+The second view of the left panel: one row per WorkDesk with something for you, an open Signal before the first open Todo of its desk checklist, in WorkDesk order, with the WorkDesks put back with **Later** and those where Claude is working at the end. Archived, postponed and clearable WorkDesks are not in it. **Done, next** and **Later, next** go round it. It is worked out, not stored (Later is forgotten on a restart).
+_Avoid_: inbox, Today (that is the set of WorkDesks), What next? (that is the Dashboard list across all Todos)
+
+**Archived WorkDesk**:
+A WorkDesk put away for later use: parked and listed in the **Archive** section of the left panel until moved back to Working. A Signal does not bring it back. Not the archive of the Status Repo (`archive/`), where resolved Todos and cleared WorkDesks go.
+_Avoid_: hidden, closed, cleared (that ends a WorkDesk)
 
 **Reminder**:
 A Todo's due time (and its snooze time) at which a **Signal** of type "Todo due" is raised in the Todo's WorkDesk (a Todo in no WorkDesk gets a system notification). Fires once per due or snooze time; snoozing moves the reminder, not the due time.

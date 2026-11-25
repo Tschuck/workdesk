@@ -69,6 +69,16 @@ describe('telling a WorkDesk about it', () => {
     expect(desk().presence).toBe('parked')
   })
 
+  it('lets the steps of a pull request follow it: Ready for review once it left draft, all once it is merged', async () => {
+    const open = () => service.getState().todos.filter((t) => t.pr === 'o/r#1' && !t.resolved).map((t) => t.title)
+    expect(open()).toEqual(['Run the Claude review #1', "Go through Claude's comments #1", 'Self review #1', 'Ready for review #1'])
+    await trackOwnPrs(service, read({ draft: true }), targets)
+    await trackOwnPrs(service, read({}), targets)
+    expect(open()).toEqual(['Run the Claude review #1', "Go through Claude's comments #1", 'Self review #1'])
+    await trackOwnPrs(service, read({ state: 'merged' }), targets)
+    expect(open()).toEqual([])
+  })
+
   it('moves a WorkDesk between Implement and Waiting with its pull requests, unless the Stage was set by hand or it reviews pull requests', async () => {
     // open, nobody asked for changes, not approved yet: it waits
     await trackOwnPrs(service, read({}, 0), targets)

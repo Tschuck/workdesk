@@ -27,6 +27,34 @@ const paneSummary = (t: DeskTemplate): string => {
   return t.tabs && t.tabs.length > 1 ? `${t.tabs.length} tabs, first: ${kinds}` : kinds
 }
 
+/** The steps every pull request in a WorkDesk gets as Todos; the last one is fixed, it follows GitHub. */
+function PrSteps({ act }: { act: (action: () => Promise<unknown>) => Promise<void> }) {
+  const [steps, setSteps] = useState<string[]>()
+  useEffect(() => void window.workdesk.prSteps().then(setSteps, () => undefined), [])
+  if (!steps) return null
+  return (
+    <div className="template-row">
+      <div className="template-head">
+        <strong>Pull request steps</strong>
+      </div>
+      <div className="template-body">
+        <label className="field">
+          <span>Todos for each pull request in a WorkDesk (one per line), then <em>Approve #N</em> (one you review) or <em>Ready for review #N</em> (your own)</span>
+          <textarea
+            key={steps.join('\n')}
+            rows={Math.min(8, Math.max(3, steps.length + 1))}
+            defaultValue={steps.join('\n')}
+            onBlur={(e) => {
+              const next = e.target.value.split('\n').map((x) => x.trim()).filter(Boolean)
+              if (next.join('\n') !== steps.join('\n')) void act(async () => setSteps(await window.workdesk.prStepsEdit(next)))
+            }}
+          />
+        </label>
+      </div>
+    </div>
+  )
+}
+
 /** Settings → Templates: the built-in templates (duplicate only) and your own (rename, Stage, Todos, order, duplicate, delete). */
 export function TemplatesSettings() {
   const api = window.workdesk
@@ -51,6 +79,7 @@ export function TemplatesSettings() {
         Yours are kept in the Status Repo (<code>templates.json</code>). The built-in ones cannot be changed, only duplicated.
       </p>
       {error && <p className="error">{error}</p>}
+      <PrSteps act={act} />
       <ul className="template-list">
         {list.map((t, i) => {
           const mineIndex = list.filter((x) => !x.builtin).findIndex((x) => x.id === t.id)

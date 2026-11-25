@@ -61,6 +61,17 @@ describe('Todos', () => {
     expect(existsSync(join(root, 'scratch'))).toBe(true)
   })
 
+  it('archives a WorkDesk and moves it back to Working, kept across a restart', async () => {
+    await service.startPlainDesk([], 'Later')
+    expect((await service.archiveDesk('later', true)).desks[0].archived).toBe(true)
+    const reloaded = new WorkDeskService(root, new FakeGit())
+    await reloaded.load()
+    expect(reloaded.state().desks[0].archived).toBe(true)
+    reloaded.status.autoCommit.dispose()
+    expect('archived' in (await service.archiveDesk('later', false)).desks[0]).toBe(false)
+    await expect(service.archiveDesk('nope', true)).rejects.toThrow(/Unknown WorkDesk/)
+  })
+
   it('keeps an event log per WorkDesk: newest first, limited, and moved to the archive on Clear', async () => {
     let s = await service.addTodo({ title: 'A', topics: [], list: 'today' })
     s = await service.startPlainDesk([s.todos[0].id], 'Log me')
@@ -443,6 +454,19 @@ describe('Pull requests and tickets added to an open WorkDesk', () => {
     const second = { ...pr, id: 'o/r#2' }
     expect((await service.addDeskItem('rev', second)).desks[0].items).toEqual([pr, second])
     expect((await service.addDeskItem('rev', ticket)).desks[0].items).toEqual([pr, second, ticket])
+  })
+
+  it('gives each pull request the steps set in the settings as Todos, after the ones the WorkDesk has', async () => {
+    let s = await service.addTodo({ title: 'A', topics: [], list: 'today' })
+    s = await service.startPlainDesk([s.todos[0].id], 'Alpha')
+    expect(await service.editPrSteps([' Ask Claude ', ''])).toEqual(['Ask Claude'])
+    s = await service.addDeskItem('alpha', pr)
+    const desk = s.desks.find((d) => d.id === 'alpha')!
+    expect(desk.todoIds.map((id) => s.todos.find((t) => t.id === id)!.title)).toEqual(['A', 'Ask Claude #1', 'Ready for review #1'])
+    const reloaded = new WorkDeskService(root, new FakeGit())
+    await reloaded.load()
+    expect(reloaded.prSteps()).toEqual(['Ask Claude'])
+    reloaded.status.autoCommit.dispose()
   })
 })
 

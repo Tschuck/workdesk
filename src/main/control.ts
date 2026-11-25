@@ -62,7 +62,7 @@ const summary = (d: WorkDesk, todos: Todo[]) => ({
   stage: d.stage,
   presence: d.presence,
   branches: d.branches.map((b) => ({ project: b.project, branch: b.branch, path: b.path })),
-  todos: d.todoIds.map((id) => todos.find((t) => t.id === id)).filter((t): t is Todo => !!t).map((t) => ({ id: t.id, title: t.title, resolved: t.resolved }))
+  todos: d.todoIds.map((id) => todos.find((t) => t.id === id)).filter((t): t is Todo => !!t).map((t) => ({ id: t.id, title: t.title, resolved: t.resolved, ...(t.pr ? { pr: t.pr } : {}) }))
 })
 
 /** The commands a Claude session (or you) in a WorkDesk terminal can give the app. By default they act on the WorkDesk the working directory belongs to. */
@@ -207,6 +207,8 @@ export function createControl(d: ControlDeps): (req: ControlRequest) => Promise<
         }
         case 'todo.list':
           return { ok: true, data: summary(await deskOf(req), todos).todos }
+        case 'todo.next':
+          return { ok: true, data: summary(await deskOf(req), todos).todos.find((t) => !t.resolved) ?? null }
         case 'todo.add': {
           const desk = await deskOf(req)
           const title = str(a.title)
@@ -224,8 +226,9 @@ export function createControl(d: ControlDeps): (req: ControlRequest) => Promise<
         }
         case 'todo.resolve': {
           const desk = await deskOf(req)
-          const id = str(a.id)
-          if (!id || !desk.todoIds.includes(id)) throw new Error('That Todo is not in this WorkDesk')
+          // `next`: the first open Todo of the checklist
+          const id = str(a.id) === 'next' ? summary(desk, todos).todos.find((t) => !t.resolved)?.id : str(a.id)
+          if (!id || !desk.todoIds.includes(id)) throw new Error(str(a.id) === 'next' ? 'No Todo is open in this WorkDesk' : 'That Todo is not in this WorkDesk')
           await d.resolveTodo(id, a.resolved !== false)
           return { ok: true, data: { id, resolved: a.resolved !== false } }
         }
