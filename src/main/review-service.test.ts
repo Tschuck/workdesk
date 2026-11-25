@@ -91,6 +91,11 @@ describe('review of a Branch against a base', () => {
     expect((await svc.state('d', repo)).comments[0].text).toBe('changed')
     await svc.setBase('d', repo, 'feature')
     expect((await svc.state('d', repo)).base).toBe('feature')
+    // ticked off it stays, as the record; opened again it has no resolved field
+    expect(await svc.resolveComment('d', repo, c.id, true)).toMatchObject({ id: c.id, resolved: true })
+    expect(JSON.parse(readFileSync(join(repo, '.review', 'comments.json'), 'utf8'))[0].resolved).toBe(true)
+    expect('resolved' in (await svc.resolveComment('d', repo, c.id, false))).toBe(false)
+    await expect(svc.resolveComment('d', repo, 'gone', true)).rejects.toThrow(/gone/)
     await svc.removeComment('d', repo, c.id)
     expect((await svc.state('d', repo)).comments).toEqual([])
   })

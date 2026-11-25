@@ -27,6 +27,8 @@
 .rv-comments-root h4 { margin: 10px 10px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: rgb(var(--fg-rgb) / .5); }
 .rv-comments ul { list-style: none; margin: 0; padding: 0; }
 .rv-comment { display: flex; flex-direction: column; gap: 6px; padding: 10px; border-bottom: 1px solid var(--line); }
+.rv-comment.resolved { opacity: .5; }
+.rv-comment.resolved .rv-comment-text { text-decoration: line-through; }
 .rv-comment-where { align-self: flex-start; max-width: 100%; text-align: left; padding: 0; border: none; background: none; color: var(--yellow); font: 12px ui-monospace, monospace; word-break: break-all; cursor: pointer; }
 .rv-comment-where:hover { text-decoration: underline; }
 .rv-comment-line { color: var(--fg-bright); }

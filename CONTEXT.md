@@ -62,7 +62,7 @@ The Todos each pull request adds to the desk checklist of its WorkDesk: a list s
 _Avoid_: tasks, subtasks, PR todo
 
 **Queue**:
-The second view of the left panel: one row per WorkDesk with something for you, an open Signal before the first open Todo of its desk checklist, in WorkDesk order, with the WorkDesks put back with **Later** and those where Claude is working at the end. Archived, postponed and clearable WorkDesks are not in it. **Done, next** and **Later, next** go round it. It is worked out, not stored (Later is forgotten on a restart).
+The second view of the left panel: per WorkDesk with something for you its entries, one per Claude session (asking, finished, working), one per other open Signal, and the first open Todo of its desk checklist; in WorkDesk order, with the WorkDesks put back with **Later** and those where only Claude works at the end. A working session is shown but not stopped at. Archived, postponed and clearable WorkDesks are not in it. **Done, next** and **Later, next** go round it. It is worked out, not stored (Later is forgotten on a restart).
 _Avoid_: inbox, Today (that is the set of WorkDesks), What next? (that is the Dashboard list across all Todos)
 
 **Archived WorkDesk**:

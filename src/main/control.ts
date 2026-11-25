@@ -2,7 +2,8 @@ import { realpath } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { matchCwd } from './domain/match'
 import { filterByPreset, type ReviewPreset } from './domain/review-presets'
-import type { DeskItem, Todo, WorkDesk } from './domain/types'
+import type { DeskItem, Stage, Todo, WorkDesk } from './domain/types'
+import { isValidStage, STAGES } from './domain/stage'
 import { parsePrRef } from './domain/desk-prs'
 import { openSignals } from './domain/signal'
 import { dayKey, type TimeLog } from './domain/time-tracking'
@@ -42,12 +43,16 @@ export interface ControlDeps {
   addBranch(deskId: string, project: string, branch: string, base?: string): Promise<unknown>
   removeBranch(deskId: string, project: string, branch: string): Promise<unknown>
   newTodo(deskId: string, title: string): Promise<unknown>
+  /** rename a WorkDesk, or set its Stage by hand (`auto`: worked out again) */
+  editDesk(deskId: string, patch: { name?: string; stage?: Stage | 'auto' }): Promise<unknown>
   /** a pull request of yours as a work item of the WorkDesk */
   addPr(deskId: string, item: DeskItem): Promise<unknown>
   resolveTodo(id: string, resolved: boolean): Promise<unknown>
   reviewState(deskId: string, root: string): Promise<{ base?: string; mergeBase?: string; message?: string; entries: unknown[]; comments: unknown[] }>
   addComment(deskId: string, root: string, file: string, line: number, text: string): Promise<unknown>
   addNote(deskId: string, root: string, text: string): Promise<unknown>
+  /** tick a review comment off, or open it again */
+  resolveComment(deskId: string, root: string, id: string, resolved: boolean): Promise<unknown>
   presets(deskId: string): unknown[]
   savePreset(deskId: string, preset: { name?: unknown; description?: unknown; include?: unknown; exclude?: unknown; files?: unknown }): unknown
   removePreset(deskId: string, id: string): void
@@ -181,6 +186,16 @@ export function createControl(d: ControlDeps): (req: ControlRequest) => Promise<
           await d.park(desk.id)
           return { ok: true, data: { parked: desk.id } }
         }
+        case 'desk.edit': {
+          const desk = await deskOf(req)
+          const name = str(a.name)
+          const stage = str(a.stage)
+          if (a.name !== undefined && !name?.trim()) throw new Error('A WorkDesk needs a name')
+          if (stage !== undefined && stage !== 'auto' && !isValidStage(stage)) throw new Error(`Stage "${stage}" is not known: ${STAGES.join(', ')} or auto`)
+          if (name === undefined && stage === undefined) throw new Error('Give a name or a Stage')
+          await d.editDesk(desk.id, { ...(name !== undefined ? { name } : {}), ...(stage !== undefined ? { stage: stage as Stage | 'auto' } : {}) })
+          return { ok: true, data: { desk: desk.id, ...(name !== undefined ? { name: name.trim() } : {}), ...(stage !== undefined ? { stage } : {}) } }
+        }
         case 'desk.clear': {
           const desk = await deskOf(req)
           const issues = await d.clearIssues(desk.id)
@@ -250,6 +265,13 @@ export function createControl(d: ControlDeps): (req: ControlRequest) => Promise<
           const text = str(a.text)
           if (!file || !text) throw new Error('Give a file, a line and a text')
           return { ok: true, data: await d.addComment(desk.id, root, file, Number(a.line), text) }
+        }
+        case 'review.resolve': {
+          const desk = await deskOf(req)
+          const root = await rootOf(desk, req)
+          const id = str(a.id)
+          if (!id) throw new Error('Give the id of the comment (see review state)')
+          return { ok: true, data: await d.resolveComment(desk.id, root, id, a.resolved !== false) }
         }
         case 'review.note': {
           const desk = await deskOf(req)

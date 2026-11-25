@@ -417,6 +417,10 @@ function registerIpc({ orchestrator, settings, remote, browserSessions, pagePerm
         return { id: st.desks.find((d) => !before.has(d.id))!.id }
       },
       park: async (id) => (await shutDown(id), service.parkDesk(id)),
+      editDesk: async (id, patch) => {
+        if (patch.name !== undefined) await service.renameDesk(id, patch.name)
+        if (patch.stage !== undefined) await service.setDeskStage(id, patch.stage)
+      },
       closable: () => closableDeskIds(service.state().desks, service.state().todos, prWatch.snapshot()),
       timeLog: () => timeTracker?.data() ?? {},
       claudeRows: () => claudeRows(),
@@ -450,6 +454,7 @@ function registerIpc({ orchestrator, settings, remote, browserSessions, pagePerm
       reviewState: (d, r) => reviews.state(d, r),
       addComment: (d, r, f, l, t) => reviews.addComment(d, r, f, l, t),
       addNote: (d, r, t) => reviews.addNote(d, r, t),
+      resolveComment: (d, r, i, resolved) => reviews.resolveComment(d, r, i, resolved),
       presets: (d) => reviews.presets(d),
       savePreset: (d, p) => reviews.savePreset(d, p),
       removePreset: (d, id) => reviews.removePreset(d, id)
@@ -472,6 +477,7 @@ function registerIpc({ orchestrator, settings, remote, browserSessions, pagePerm
   ipcMain.handle(IPC.reviewBaseFile, (_e, d: string, r: string, p: string) => reviews.baseFile(String(d), String(r), String(p)))
   ipcMain.handle(IPC.reviewAddComment, (_e, d: string, r: string, p: string, l: number, t: string) => reviews.addComment(String(d), String(r), String(p), Number(l), String(t)))
   ipcMain.handle(IPC.reviewUpdateComment, (_e, d: string, r: string, i: string, t: string) => reviews.updateComment(String(d), String(r), String(i), String(t)))
+  ipcMain.handle(IPC.reviewResolveComment, (_e, d: string, r: string, i: string, resolved: unknown) => reviews.resolveComment(String(d), String(r), String(i), resolved === true))
   ipcMain.handle(IPC.reviewRemoveComment, (_e, d: string, r: string, i: string) => reviews.removeComment(String(d), String(r), String(i)))
   ipcMain.handle(IPC.reviewAddNote, (_e, d: string, r: string, t: string) => reviews.addNote(String(d), String(r), String(t)))
   ipcMain.handle(IPC.reviewUpdateNote, (_e, d: string, r: string, i: string, t: string) => reviews.updateNote(String(d), String(r), String(i), String(t)))

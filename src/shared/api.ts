@@ -304,6 +304,8 @@ export interface WorkDeskApi {
   reviewAddComment(deskId: string, rootPath: string, path: string, line: number, text: string): Promise<ReviewComment>
   reviewUpdateComment(deskId: string, rootPath: string, id: string, text: string): Promise<void>
   reviewRemoveComment(deskId: string, rootPath: string, id: string): Promise<void>
+  /** tick a review comment off (it stays, as the record) or open it again */
+  reviewResolveComment(deskId: string, rootPath: string, id: string, resolved: boolean): Promise<unknown>
   reviewClearComments(deskId: string, rootPath: string): Promise<void>
   /** a comment on the review as a whole, not on a line */
   reviewAddNote(deskId: string, rootPath: string, text: string): Promise<ReviewNote>
@@ -729,6 +731,7 @@ export const IPC = {
   reviewAddComment: 'review:add-comment',
   reviewUpdateComment: 'review:update-comment',
   reviewRemoveComment: 'review:remove-comment',
+  reviewResolveComment: 'review:resolve-comment',
   reviewClearComments: 'review:clear-comments',
   reviewAddNote: 'review:add-note',
   reviewUpdateNote: 'review:update-note',

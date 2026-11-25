@@ -137,7 +137,7 @@ export function ReviewComments({ deskId, roots, onDiff }: { deskId: string; root
               {comments.map((c) => {
                 const mine = editing?.id === c.id
                 return (
-                  <li key={c.id} className="rv-comment">
+                  <li key={c.id} className={'rv-comment' + (c.resolved ? ' resolved' : '')}>
                     <button type="button" className="rv-comment-where" title="Show it in the diff" onClick={() => open(root, c)}>
                       {c.path}<span className="rv-comment-line">:{c.line}</span>
                     </button>
@@ -162,6 +162,7 @@ export function ReviewComments({ deskId, roots, onDiff }: { deskId: string; root
                       <>
                         <div className="rv-comment-text">{c.text}</div>
                         <div className="rv-comment-buttons">
+                          <button type="button" title={c.resolved ? 'Open it again' : 'Tick it off: it was addressed; it stays as [x]'} onClick={() => void api.reviewResolveComment(deskId, root.path, c.id, !c.resolved).then(notifyGitChanged, fail)}>{c.resolved ? 'Reopen' : 'Resolve'}</button>
                           <button type="button" onClick={() => setEditing({ root: root.path, id: c.id, text: c.text })}>Edit</button>
                           <button type="button" onClick={() => void api.reviewRemoveComment(deskId, root.path, c.id).then(notifyGitChanged, fail)}>Delete</button>
                         </div>

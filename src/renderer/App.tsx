@@ -64,7 +64,7 @@ import { SaveTemplateDialog } from './SaveTemplateDialog'
 import { whatNext } from '../main/domain/what-next'
 import { ICONS } from './Icons'
 import { QueueList, type QueueAction } from './QueueList'
-import { nextRow, queue } from '../main/domain/queue'
+import { currentEntry, nextEntry, queue, type QueueSession, type QueueStop } from '../main/domain/queue'
 import { RefreshButton } from './RefreshButton'
 import { ProfileSelector } from './ProfileSelector'
 import { defaultConfig, filterState, signalCounts, type ProfilesConfig } from '../main/domain/profiles'
@@ -155,17 +155,17 @@ export function App() {
   const closable = useMemo(() => closableDeskIds(state.desks, state.todos, livePrs), [state.desks, state.todos, livePrs])
   // the Queue: WorkDesks put back with Later (runtime only, a restart starts the round again)
   const [skippedAt, setSkippedAt] = useState<Record<string, number>>({})
-  // the WorkDesks where a Claude is working: read while the Queue is shown, again on each change and every few seconds
-  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
+  // the Claude sessions of the WorkDesks (asking, finished, working): read while the Queue is shown, again on each change and every few seconds
+  const [sessions, setSessions] = useState<QueueSession[]>([])
   useEffect(() => {
     if (sideView !== 'queue') return
     let alive = true
-    const load = () => void window.workdesk.claudeOverview().then((rows) => alive && setBusy(new Set(rows.filter((r) => r.state === 'working').map((r) => r.deskId))), () => undefined)
+    const load = () => void window.workdesk.claudeOverview().then((rows) => alive && setSessions(rows), () => undefined)
     load()
-    const timer = setInterval(load, 5000)
+    const timer = setInterval(load, 3000)
     return () => ((alive = false), clearInterval(timer))
   }, [sideView, state.desks])
-  const queueRows = useMemo(() => queue(state.desks, state.todos, Date.now(), { closable, skippedAt, busy }), [state.desks, state.todos, closable, skippedAt, busy])
+  const queueGroups = useMemo(() => queue(state.desks, state.todos, Date.now(), { closable, skippedAt, sessions }), [state.desks, state.todos, closable, skippedAt, sessions])
   // "Park all" of a section of the left panel: only these WorkDesks
   const [parkingWaiting, setParkingWaiting] = useState<string[]>()
   // the WorkDesk the time to postpone it to is asked for
@@ -234,7 +234,7 @@ export function App() {
       else if (a === 'capture-todo') setCapturing(true)
       else if (a.startsWith('open-desk:')) selectDeskRef.current(a.slice('open-desk:'.length))
       else if (a === 'what-next') setSelection({ kind: 'dashboard' })
-      else if (a === 'queue-done' || a === 'queue-later') void queueActRef.current(selectionRef.current.kind === 'desk' ? selectionRef.current.id : undefined, a === 'queue-done' ? 'done' : 'later')
+      else if (a === 'queue-done' || a === 'queue-later') queueKeyRef.current(a === 'queue-done' ? 'done' : 'later')
       else if (a === 'reload-page') reloadShownPage()
       else if (a === 'page-devtools') toggleShownPageDevTools()
       else if (a === 'palette') setPalette((p) => !p)
@@ -429,35 +429,45 @@ export function App() {
   const selectDeskRef = useRef(selectDesk)
   selectDeskRef.current = selectDesk
 
-  // Done (the step resolved, or the Signal read), Later, or Keep as Todo on a row of the Queue; Done and Later go on to the next row.
-  // From the keyboard it is the row of the WorkDesk on screen; elsewhere the keys only open the first row, so nothing is done unseen.
-  // what a row showed when the Queue opened its WorkDesk: opening reads its Signals, and Done then means the question, not the step under it
-  const queueShown = useRef<Record<string, 'signal' | 'step'>>({})
-  const openFromQueue = (row: (typeof queueRows)[number]) => {
-    queueShown.current[row.desk.id] = row.signal ? 'signal' : 'step'
-    selectDesk(row.desk.id)
+  // the entry the Queue opened last: the keys act on it while its WorkDesk is on screen (opening reads the Signals, the entry stays)
+  const [queueAt, setQueueAt] = useState<{ deskId: string; key: string }>()
+  const openFromQueue = (stop: QueueStop) => {
+    setQueueAt({ deskId: stop.group.desk.id, key: stop.entry.key })
+    const tabId = stop.entry.kind === 'session' ? stop.entry.session.tabId : undefined
+    if (tabId) openTabInDesk(stop.group.desk.id, tabId)
+    else selectDesk(stop.group.desk.id)
   }
-  const queueAct = async (deskId: string | undefined, action: QueueAction) => {
-    const row = queueRows.find((r) => r.desk.id === deskId)
-    if (!row) return queueRows[0] && openFromQueue(queueRows[0])
-    const shown = queueShown.current[row.desk.id]
-    delete queueShown.current[row.desk.id]
+  // Done (the step ticked, or the Signal read), Later (the WorkDesk to the end), or Keep as Todo; Done and Later go on to the next entry.
+  // From the keyboard it is the entry of the WorkDesk on screen; away from the Queue's WorkDesks the keys only open the first entry.
+  const queueAct = async (stop: QueueStop | undefined, action: QueueAction) => {
+    if (!stop) {
+      const first = nextEntry(queueGroups, '')
+      return first && openFromQueue(first)
+    }
+    const { group, entry } = stop
+    const deskId = group.desk.id
+    const signal = entry.kind === 'step' ? undefined : entry.signal
     const api = window.workdesk
     if (action === 'keep') {
-      if (!row.signal) return
-      const s = await api.deskNewTodo(row.desk.id, row.signal.message || row.signal.type.replace(/-/g, ' '))
-      const ids = s.desks.find((d) => d.id === row.desk.id)?.todoIds ?? []
-      if (ids.length > 1) await api.placeDeskTodo(row.desk.id, ids[ids.length - 1], ids[0], false)
-      return run(() => api.markSignalRead(row.desk.id, row.signal!.id))
+      const title = signal?.message || (entry.kind === 'session' ? entry.session.message : undefined) || signal?.type.replace(/-/g, ' ')
+      if (!title) return
+      const s = await api.deskNewTodo(deskId, title)
+      const ids = s.desks.find((d) => d.id === deskId)?.todoIds ?? []
+      if (ids.length > 1) await api.placeDeskTodo(deskId, ids[ids.length - 1], ids[0], false)
+      return run(() => (signal ? api.markSignalRead(deskId, signal.id) : api.getState()))
     }
-    if (action === 'later') setSkippedAt((s) => ({ ...s, [row.desk.id]: Date.now() }))
-    else if (row.signal) await run(() => api.markSignalRead(row.desk.id, row.signal!.id))
-    else if (row.step && shown !== 'signal') await run(() => api.setTodoResolved(row.step!.id, true))
-    const next = nextRow(queueRows, row.desk.id)
+    if (action === 'later') setSkippedAt((s) => ({ ...s, [deskId]: Date.now() }))
+    else if (signal) await run(() => api.markSignalRead(deskId, signal.id))
+    else if (entry.kind === 'step') await run(() => api.setTodoResolved(entry.step.id, true))
+    const next = nextEntry(queueGroups, deskId, entry.key, action === 'later')
     if (next) openFromQueue(next)
   }
-  const queueActRef = useRef(queueAct)
-  queueActRef.current = queueAct
+  const queueKey = (action: QueueAction) => {
+    const deskId = selectionRef.current.kind === 'desk' ? selectionRef.current.id : undefined
+    void queueAct(currentEntry(queueGroups, deskId, queueAt?.deskId === deskId ? queueAt?.key : undefined), action)
+  }
+  const queueKeyRef = useRef(queueKey)
+  queueKeyRef.current = queueKey
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -636,7 +646,13 @@ export function App() {
               <>
                 <div className="nav-divider" />
                 {sideTabs}
-                <QueueList rows={queueRows} activeId={selection.kind === 'desk' ? selection.id : undefined} onSelect={(id) => { const r = queueRows.find((x) => x.desk.id === id); if (r) openFromQueue(r) }} onAct={(id, action) => void queueAct(id, action)} />
+                <QueueList
+                  groups={queueGroups}
+                  activeDeskId={selection.kind === 'desk' ? selection.id : undefined}
+                  activeKey={selection.kind === 'desk' && queueAt?.deskId === selection.id ? queueAt.key : undefined}
+                  onOpen={openFromQueue}
+                  onAct={(stop, action) => void queueAct(stop, action)}
+                />
               </>
             )
           const sectionRow = (desks: WorkDesk[]) => (desks.some((d) => d.presence !== 'planned') ? <div className="desks-actions">{sectionActions(desks)}</div> : null)

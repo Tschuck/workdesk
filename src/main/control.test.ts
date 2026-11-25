@@ -15,6 +15,7 @@ function setup(extra: Partial<ControlDeps> = {}) {
     combine: async (t, o) => void calls.push(`combine ${t} ${o.join('+')}`),
     startPlain: async () => ({ id: 'new' }),
     park: async (id) => void calls.push('park ' + id),
+    editDesk: async (id, p) => void calls.push(`edit ${id} ${p.name ?? '-'} ${p.stage ?? '-'}`),
     spawnClaude: async (d, prompt, name) => (calls.push(`claude ${d} ${name ?? ''} ${prompt}`), { tabId: 't', paneId: 'p' }),
     clearIssues: async () => [{ kind: 'dirty' }],
     clear: async (id) => void calls.push('clear ' + id),
@@ -26,6 +27,7 @@ function setup(extra: Partial<ControlDeps> = {}) {
     reviewState: async () => ({ entries: [], comments: [] }),
     addComment: async (_d, root, file, line, text) => ({ root, file, line, text }),
     addNote: async (_d, root, text) => ({ root, text }),
+    resolveComment: async (_d, root, id, resolved) => ({ root, id, resolved }),
     presets: () => [{ id: 'whole-review', name: 'Whole review' }],
     savePreset: (d, p) => ({ ...p, deskId: d }),
     removePreset: (_d, id) => void calls.push('remove-preset ' + id),
@@ -134,6 +136,16 @@ describe('control commands', () => {
     const { run } = setup()
     expect(await run({ control: 'todo.resolve', args: { desk: 'a', id: 'zzz' } })).toMatchObject({ ok: false })
     expect(await run({ control: 'todo.resolve', args: { desk: 'a', id: 't1' } })).toMatchObject({ ok: true })
+  })
+
+  it('renames a WorkDesk and sets its Stage, and refuses an empty name or an unknown Stage', async () => {
+    const { run, calls } = setup()
+    expect(await run({ control: 'desk.edit', args: { desk: 'a', name: ' New name ' } })).toEqual({ ok: true, data: { desk: 'a', name: 'New name' } })
+    expect(await run({ control: 'desk.edit', cwd: '/wd/a/p', args: { stage: 'testing' } })).toEqual({ ok: true, data: { desk: 'a', stage: 'testing' } })
+    expect(await run({ control: 'desk.edit', args: { desk: 'a', stage: 'auto' } })).toMatchObject({ ok: true })
+    expect(calls).toEqual(['edit a New name -', 'edit a - testing', 'edit a - auto'])
+    expect(await run({ control: 'desk.edit', args: { desk: 'a', name: '  ' } })).toMatchObject({ ok: false, error: expect.stringContaining('needs a name') })
+    expect(await run({ control: 'desk.edit', args: { desk: 'a', stage: 'nope' } })).toMatchObject({ ok: false, error: expect.stringContaining('not known') })
   })
 
   it('tells and resolves the next open Todo of the checklist', async () => {

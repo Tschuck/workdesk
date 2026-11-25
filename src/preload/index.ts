@@ -174,6 +174,7 @@ const api: WorkDeskApi = {
   reviewAddComment: (d, r, p, l, t) => ipcRenderer.invoke(IPC.reviewAddComment, d, r, p, l, t),
   reviewUpdateComment: (d, r, i, t) => ipcRenderer.invoke(IPC.reviewUpdateComment, d, r, i, t),
   reviewRemoveComment: (d, r, i) => ipcRenderer.invoke(IPC.reviewRemoveComment, d, r, i),
+  reviewResolveComment: (d, r, i, resolved) => ipcRenderer.invoke(IPC.reviewResolveComment, d, r, i, resolved),
   reviewClearComments: (d, r) => ipcRenderer.invoke(IPC.reviewClearComments, d, r),
   reviewAddNote: (d, r, t) => ipcRenderer.invoke(IPC.reviewAddNote, d, r, t),
   reviewUpdateNote: (d, r, i, t) => ipcRenderer.invoke(IPC.reviewUpdateNote, d, r, i, t),

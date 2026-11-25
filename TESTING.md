@@ -8,11 +8,16 @@ Tick what works, note what does not. Newest work first.
 - [ ] Settings → Templates → **Pull request steps**: changing the lines is used for the next pull request; the last step stays Approve / Ready for review
 - [ ] Approve is ticked after approving on GitHub; Ready for review after a draft is marked ready; all steps after a merge; Review again + Approve after a re-review request
 - [ ] A merged WorkDesk with open steps still goes to *Can be cleared* / Done
-- [ ] Left panel **WorkDesks | Queue** tabs: remembered over a restart; Queue rows show the Signal or the next Todo, the WorkDesk under it
-- [ ] Queue: ✓ and the clock on hover and on the active row; right-click: Done, Later, Keep as Todo (Signal rows only)
+- [ ] Left panel **WorkDesks | Queue** tabs: remembered over a restart; the Queue groups entries under each WorkDesk's name
+- [ ] Queue: ✓ and the clock on hover and on the active row; right-click: Done / Seen, Later, Keep as Todo (Signals and sessions with a message)
 - [ ] `⌘⇧Enter` / `⌘⇧L` from a terminal and from a web page: done or later, then the next row opens; on the Dashboard only the first row opens
 - [ ] Opening a Signal row and pressing `⌘⇧Enter` once does not tick the Todo under it
-- [ ] A WorkDesk with Claude working sinks to the end of the Queue (*Claude works*) and comes back up when Claude asks or finishes
+- [ ] Queue: one entry per Claude session with its tab name; sending a prompt shows *working · n min* within a few seconds, a question *waiting for you* (yellow), a stop *finished* with its message
+- [ ] Two Claude sessions in one WorkDesk are two entries; a click on one opens its tab; `⌘⇧Enter` on a session entry reads its Signal and goes to the next entry (also in the same WorkDesk)
+- [ ] A WorkDesk where only Claude works sits at the end (*Claude works*) and comes up when Claude asks or finishes
+- [ ] Review → Comments: *Resolve* strikes a comment through and drops it from the `💬 n` count; *Reopen*; `workdesk review resolve <id>` / `reopen <id>` from a terminal; `comments.md` shows `[x]`
+- [ ] Local Review extension 0.0.4: a comment resolved from WorkDesk or the CLI shows as resolved in VS Code without a reload; *Resolve* / *Reopen* on a comment there; editing a comment in VS Code afterwards keeps the tick
+- [ ] `workdesk desk edit --name "New name"` renames the WorkDesk of the terminal (left panel updates); `--stage testing` / `--stage auto`; an unknown Stage is refused
 - [ ] Right-click → **Archive** parks the WorkDesk and lists it under Archive (folded at first); *Move to Working* brings it back; a Signal on it shows a red number but does not move it; it is not in the Queue
 - [ ] `workdesk todo next` and `todo done next` in a WorkDesk terminal
 

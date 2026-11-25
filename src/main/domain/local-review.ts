@@ -18,6 +18,8 @@ export interface ReviewComment {
   path: string
   line: number
   text: string
+  /** ticked off (it was addressed); kept as the record, `[x]` in comments.md; absent: open */
+  resolved?: true
 }
 
 export const COMMENTS_DIR = '.review'
@@ -126,7 +128,7 @@ export function renderMarkdown(comments: readonly ReviewComment[], base?: string
   // the general comments first, then one heading per comment, `path:line`, with its text as written
   for (const n of notes) lines.push('## [ ] General', '', n.text.trimEnd(), '')
   const sorted = [...comments].sort((a, b) => a.path.localeCompare(b.path) || a.line - b.line)
-  for (const c of sorted) lines.push(`## [ ] ${c.path}:${c.line}`, '', c.text.trimEnd(), '')
+  for (const c of sorted) lines.push(`## [${c.resolved ? 'x' : ' '}] ${c.path}:${c.line}`, '', c.text.trimEnd(), '')
   return lines.join('\n')
 }
 
@@ -144,7 +146,11 @@ export function parseComments(json: string): ReviewComment[] {
     if (!Array.isArray(data)) return []
     return data.filter(
       (c): c is ReviewComment => !!c && typeof c.id === 'string' && typeof c.path === 'string' && Number.isInteger(c.line) && typeof c.text === 'string'
-    )
+    ).map((c) => {
+      // only `resolved: true` counts; any other value is an open comment
+      const { resolved, ...rest } = c
+      return resolved === true ? { ...rest, resolved: true as const } : rest
+    })
   } catch {
     return []
   }
@@ -153,10 +159,10 @@ export function parseComments(json: string): ReviewComment[] {
 /** `comments.json` as the extension writes it: two-space indent and a final newline. */
 export const serializeComments = (comments: readonly ReviewComment[]): string => JSON.stringify(comments, null, 2) + '\n'
 
-/** comments per file path */
+/** open comments per file path (resolved ones are done with) */
 export function commentCounts(comments: readonly ReviewComment[]): Record<string, number> {
   const out: Record<string, number> = {}
-  for (const c of comments) out[c.path] = (out[c.path] ?? 0) + 1
+  for (const c of comments) if (!c.resolved) out[c.path] = (out[c.path] ?? 0) + 1
   return out
 }
 

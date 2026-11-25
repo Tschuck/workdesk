@@ -8,6 +8,7 @@ export const HELP = `workdesk <group> <command> [options]   (run in a WorkDesk t
   desk combine <id|name>…            take those WorkDesks into this one (branch folders, pull requests, Todos, time), then clear them
   desk claude <prompt…> [--name <tab>]  a new Terminal Tab in that WorkDesk that runs Claude with the prompt (use --desk)
   desk park [<id|name>]              shut its terminals down, keep everything
+  desk edit [<id|name>] [--name <text>] [--stage <stage|auto>]   rename it, or set its Stage by hand (auto: worked out again)
   desk clear [<id|name>] [--yes]     without --yes: only the unsaved work it would lose
 
   pane read <pane|tab> [--lines <n>]  what a terminal Pane shows (also a running Claude session; the pane id is under claudeSessions of "desk list"), default 200 lines
@@ -23,6 +24,7 @@ export const HELP = `workdesk <group> <command> [options]   (run in a WorkDesk t
   review state [--root <project|path>] [--preset <name>]   --preset: only the changed files of that Review preset
   review comment <file> <line> <text…> [--root <project|path>]
   review note <text…> [--root <project|path>]   a comment on the review as a whole
+  review resolve <id> | reopen <id> [--root <project|path>]   tick a comment off once it is addressed (it stays, as [x]), or open it again
   review preset list                 the Review presets of this WorkDesk (which changed files a review shows)
   review preset add <name> [--description <text>] [--include <glob>]… [--exclude <glob>]… [--file <path>]…
   review preset remove <name>
@@ -39,7 +41,7 @@ export function parseControl(argv) {
     if (a === '--yes') args.confirm = true
     else if (a === '--no-enter') args.enter = false
     else if (a === '--lines') args.lines = Number(rest[++i])
-    else if (a === '--desk' || a === '--name' || a === '--root' || a === '--base' || a === '--preset') args[a.slice(2)] = rest[++i]
+    else if (a === '--desk' || a === '--name' || a === '--root' || a === '--base' || a === '--preset' || a === '--stage') args[a.slice(2)] = rest[++i]
     else if (a === '--todo') (args.todos ??= []).push(rest[++i])
     else if (a === '--include' || a === '--exclude') (args[a.slice(2)] ??= []).push(rest[++i])
     else if (a === '--file') (args.files ??= []).push(rest[++i])
@@ -59,6 +61,10 @@ export function parseControl(argv) {
     case 'desk.park':
     case 'desk.clear':
       if (words[0]) args.desk = words[0]
+      return { control, args }
+    case 'desk.edit':
+      if (words[0]) args.desk = words.join(' ')
+      if (args.name === undefined && args.stage === undefined) return { error: 'Give --name <text> and/or --stage <stage|auto>' }
       return { control, args }
     case 'desk.combine':
       if (need(1, 'the WorkDesk to take in')) return { error: need(1, 'the WorkDesk to take in') }
@@ -100,6 +106,10 @@ export function parseControl(argv) {
     case 'review.note':
       if (need(1, 'a text')) return { error: need(1, 'a text') }
       return { control, args: { ...args, text: words.join(' ') } }
+    case 'review.resolve':
+    case 'review.reopen':
+      if (need(1, 'the id of a comment')) return { error: need(1, 'the id of a comment') }
+      return { control: 'review.resolve', args: { ...args, id: words[0], resolved: command === 'resolve' } }
     case 'review.comment':
       if (need(3, 'a file, a line and a text')) return { error: need(3, 'a file, a line and a text') }
       return { control, args: { ...args, file: words[0], line: Number(words[1]), text: words.slice(2).join(' ') } }

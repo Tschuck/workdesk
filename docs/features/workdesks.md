@@ -79,14 +79,20 @@ Rules worth knowing:
 
 ### The Queue
 
-The *Queue* tab has one row per WorkDesk that has something for you: an open Signal (a question or news that came in) or else the first open Todo of its checklist, with the WorkDesk under it (and its next Todo when the row is a Signal). They are in the order of the sections; archived, postponed and clearable WorkDesks are left out, and WorkDesks without an open Todo or Signal too.
+The *Queue* tab lists, under each WorkDesk that has something for you, one entry per thing:
 
-- A click opens the WorkDesk on its tab.
-- **Done, next** (✓ on the row, or `⌘⇧Enter` for the WorkDesk on screen) ticks the Todo, or marks the Signal read, and opens the next row. When the Queue opened the WorkDesk for a Signal, the first `⌘⇧Enter` only goes on: opening it read the Signal, and the Todo under it is not ticked unseen.
-- **Later, next** (the clock, or `⌘⇧L`) puts the WorkDesk at the end of the Queue until a new Signal comes, and opens the next row. It is forgotten when the app restarts.
-- A WorkDesk where Claude is working goes to the end too (*Claude works*), and comes back up when Claude finishes or asks something.
-- Away from a WorkDesk of the Queue the two keys only open the first row.
-- Right-click a Signal row for **Keep as Todo**: its text becomes the first Todo of the WorkDesk and the Signal is read.
+- **each Claude session** of it, with its tab: *waiting for you* (with the question), *finished* (with its closing message, until you read its Signal), or *working* (with how long, dimmed: you wait for it). Idle ones are left out.
+- **its other open Signals** (review comments, finished checks, …),
+- **its next open Todo**.
+
+Sessions that ask come first, then the finished ones and the Signals, then the Todo, the working sessions last. WorkDesks are in the order of the sections; those where only a Claude works go to the end (*Claude works*). Archived, postponed and clearable WorkDesks are left out, and WorkDesks with nothing in them.
+
+- A click opens the WorkDesk; on a Claude session, its tab.
+- **Done, next** (✓ on the entry, or `⌘⇧Enter` in the WorkDesk on screen) ticks the Todo, or reads the Signal of the entry, and opens the next entry that needs you, in the same WorkDesk or the next one. The keys act on the entry the Queue opened, else on the first one of the WorkDesk that needs you.
+- **Later, next** (the clock, or `⌘⇧L`) puts the WorkDesk at the end of the Queue until a new Signal comes, and opens an entry of another WorkDesk. It is forgotten when the app restarts.
+- Away from a WorkDesk of the Queue the two keys only open the first entry.
+- Right-click a Signal or a Claude session with a message for **Keep as Todo**: the text becomes the first Todo of the WorkDesk and the Signal is read.
+- The sessions are read every few seconds while the Queue is shown. They come from the Claude hooks: an Account without hooks shows none, and after a restart a session shows only once it does something. After you answer a permission question, a session stays *waiting for you* until Claude stops or gets a new prompt.
 
 ## Combine WorkDesks
 

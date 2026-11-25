@@ -311,6 +311,18 @@ export class ReviewService {
     await this.persist(deskId, repo, all.map((c) => (c.id === id ? { ...c, text: clean } : c)))
   }
 
+  /** Tick a comment off (it was addressed) or open it again; it stays in the file as the record. */
+  async resolveComment(deskId: string, rootPath: string, id: string, resolved: boolean): Promise<ReviewComment> {
+    const repo = this.repo(deskId, rootPath)
+    const all = this.loadComments(repo)
+    const found = all.find((c) => c.id === id)
+    if (!found) throw new Error('That comment is gone')
+    const { resolved: _, ...rest } = found
+    const next: ReviewComment = resolved ? { ...rest, resolved: true } : rest
+    await this.persist(deskId, repo, all.map((c) => (c.id === id ? next : c)))
+    return next
+  }
+
   async removeComment(deskId: string, rootPath: string, id: string): Promise<void> {
     const repo = this.repo(deskId, rootPath)
     await this.persist(deskId, repo, this.loadComments(repo).filter((c) => c.id !== id))

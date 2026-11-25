@@ -29,9 +29,9 @@ Pick a base branch per branch folder (remembered per WorkDesk and folder), or, i
 
 ## Line comments
 
-Click the gutter in the diff (right side) or in the editor (the 💬 button in the file bar; on by itself for a file that has comments) to add a comment under that line. You can edit and delete it. Files with comments show `💬 n` in the tree and the review list.
+Click the gutter in the diff (right side) or in the editor (the 💬 button in the file bar; on by itself for a file that has comments) to add a comment under that line. You can edit and delete it, and **Resolve** it once it is addressed: it stays, struck through, as the record, and *Reopen* opens it again. Files with open comments show `💬 n` in the tree and the review list.
 
-Comments live where the *Local Review* VS Code extension keeps them: `.review/comments.json` at the root of the branch folder. `/.review/` is added to the repository's `info/exclude`. Both tools show the same comments, and Claude can read the JSON (`workdesk review state`, and `workdesk review note <text>` adds a comment on the review as a whole).
+Comments live where the *Local Review* VS Code extension keeps them: `.review/comments.json` at the root of the branch folder. `/.review/` is added to the repository's `info/exclude`. Both tools show the same comments, and Claude can read the JSON (`workdesk review state`, and `workdesk review note <text>` adds a comment on the review as a whole). A resolved comment has `"resolved": true` and is `[x]` in `comments.md`; `workdesk review resolve <id>` ticks one off (the `desk-address-comments` skill does it after fixing a comment), `review reopen <id>` opens it again. The extension (0.0.4 and later) shows them as resolved, has *Resolve* / *Reopen* on each comment, and reads the file again when WorkDesk or Claude changes it.
 
 The **Comments** tab lists all of them (open one in the diff, edit, delete, *Clear all*) and has *Copy as markdown* (one `## [ ] path:line` heading per comment, after a `Base \`branch\`` line). Only the branches in the branch scope are listed.
 

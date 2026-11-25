@@ -85,6 +85,11 @@ describe('renderMarkdown', () => {
       ].join('\n')
     )
   })
+  it('ticks a resolved comment', () => {
+    const md = renderMarkdown([{ id: '1', path: 'a.ts', line: 2, text: 'done', resolved: true }, { id: '2', path: 'b.ts', line: 1, text: 'open' }])
+    expect(md).toContain('## [x] a.ts:2')
+    expect(md).toContain('## [ ] b.ts:1')
+  })
   it('puts the comments on the review as a whole first', () => {
     const md = renderMarkdown([{ id: '1', path: 'a.ts', line: 2, text: 'line' }], 'main', [{ id: 'n', text: 'overall' }])
     expect(md).toBe(['Base `main`', '', '## [ ] General', '', 'overall', '', '## [ ] a.ts:2', '', 'line', ''].join('\n'))
@@ -101,10 +106,14 @@ describe('comments file', () => {
     expect(serializeComments([c]).endsWith('}\n]\n')).toBe(true)
     expect(parseComments(JSON.stringify([c, { id: 1 }, null, { ...c, line: 1.5 }]))).toEqual([c])
     expect(parseComments('{}')).toEqual([])
+    // resolved only as `true`; other fields the extension may add are kept
+    expect(parseComments(JSON.stringify([{ ...c, resolved: true }, { ...c, id: '2', resolved: 'yes', extra: 1 }]))).toEqual([{ ...c, resolved: true }, { ...c, id: '2', extra: 1 }])
     expect(parseComments('not json')).toEqual([])
   })
   it('counts per file', () => {
     expect(commentCounts([{ id: '1', path: 'a', line: 1, text: '' }, { id: '2', path: 'a', line: 2, text: '' }, { id: '3', path: 'b', line: 1, text: '' }])).toEqual({ a: 2, b: 1 })
+    // only the open ones
+    expect(commentCounts([{ id: '1', path: 'a', line: 1, text: '', resolved: true }, { id: '2', path: 'a', line: 2, text: '' }])).toEqual({ a: 1 })
   })
 })
 

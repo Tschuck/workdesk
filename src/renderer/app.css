@@ -1129,10 +1129,22 @@ browser-action-list::part(action) { width: 22px; height: 22px; border-radius: 0;
 .side-tabs button { flex: 1; border: none; border-radius: 0; background: none; color: var(--dim); padding: 4px 0; cursor: pointer; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
 .side-tabs button:hover { color: var(--fg-bright); }
 .side-tabs button.active { color: var(--fg-bright); box-shadow: inset 0 -2px 0 var(--yellow); }
-.queue .desk .queue-what { flex: 1; min-width: 0; color: var(--fg-bright); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.queue .desk .queue-what { flex: 1; min-width: 0; color: var(--fg-bright); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .queue .desk .queue-actions { display: flex; visibility: hidden; }
 .queue .desk:hover .queue-actions, .queue .desk.active .queue-actions { visibility: visible; }
-.queue .desk .queue-desk { color: var(--dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.queue .desk .queue-detail { color: var(--dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.queue .desk.claude-waiting .queue-detail { color: var(--yellow); }
+/* one card per WorkDesk: framed, its name as the head, a thin line between its entries; square, it has an active state */
+.queue-group { margin: 0 -4px 8px; border: 1px solid var(--line); border-radius: 0; background: rgb(var(--fg-rgb) / .03); }
+.queue-group.active { box-shadow: inset 2px 0 0 var(--yellow); }
+/* inside the card the entry on screen is only a dim background: the card has the yellow bar */
+.queue-group .desks .desk.active { box-shadow: none; background: rgb(var(--fg-rgb) / .08); }
+.queue .icon-action { width: 22px; height: 20px; border: none; border-radius: 0; background: none; color: rgb(var(--fg-rgb) / .45); }
+.queue .icon-action:hover:not(:disabled) { background: none; color: var(--fg-bright); }
+.queue-group.dimmed { opacity: .55; }
+.queue-group .queue-desk { color: rgb(var(--fg-rgb) / .7); font-weight: 600; font-size: 11px; padding: 5px 8px 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.queue-group .desks .desk { margin: 0; padding: 5px 8px; border-radius: 0; }
+.queue-group .desks .desk + .desk { border-top: 1px solid rgb(var(--fg-rgb) / .05); }
 .queue-empty { margin: 8px 0; }
 .quit-setting { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
 .history-tools { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 6px 0 10px; }
