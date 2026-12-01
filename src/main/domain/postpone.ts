@@ -1,4 +1,4 @@
-import { oldestOpenSignal } from './signal'
+import { openSignals } from './signal'
 import type { WorkDesk } from './types'
 
 export interface PostponeOption {
@@ -34,8 +34,8 @@ export function postponeOptions(query: string, now: number): PostponeOption[] {
   return fixed.filter((o) => q.split(/\s+/).every((w) => o.label.toLowerCase().includes(w)))
 }
 
-/** Is the WorkDesk put out of the way for now? A new Signal ends it, since a postponed review would otherwise miss the answer. */
-export const isPostponed = (desk: WorkDesk, now: number = Date.now()): boolean => (desk.postponedUntil ?? 0) > now && !oldestOpenSignal(desk)
+/** Is the WorkDesk put out of the way for now? A Signal that came after postponing ends it, since a postponed review would otherwise miss the answer; one that was already open does not. */
+export const isPostponed = (desk: WorkDesk, now: number = Date.now()): boolean => (desk.postponedUntil ?? 0) > now && !openSignals(desk).some((s) => s.at > (desk.postponedAt ?? 0))
 
 /** "14:30", or "tomorrow 06:00" / "Mon 06:00" when it is not today. */
 export function untilLabel(until: number, now: number = Date.now()): string {

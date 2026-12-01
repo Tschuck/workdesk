@@ -3,6 +3,55 @@
 Everything below passed the type check, the unit tests and the build, but was **not looked at in the running app**.
 Tick what works, note what does not. Newest work first.
 
+## Review WorkDesks started by themselves
+
+- [ ] *Settings → Projects*: the box *Start a review WorkDesk by itself…* per Project, kept over a restart
+- [ ] Ticked, then the reload button: each open review request of that repository becomes a WorkDesk under *Review requested*, with the pull request tab, the branch checked out a little later; the WorkDesk on screen does not change
+- [ ] Drafts, dependency updates, your own pull requests and a repository whose box is off get none
+- [ ] Clearing such a WorkDesk and reloading does not make it again; a pull request already in a WorkDesk gets no second one
+
+## Pull requests by status in the left panel
+
+- [ ] Review WorkDesks are in sections *Re-review requested*, *Review requested* (yellow), *Changes requested, waiting*, *Commented, waiting*, *Approved, waiting*, *Merged or closed*, *Other*; empty ones are not shown
+- [ ] Each section folds on its own and stays folded over a restart
+- [ ] After approving on GitHub the WorkDesk moves to *Approved, waiting* on the next check; asked again it moves to *Re-review requested*
+- [ ] `⌘1`…`⌘9` number them top to bottom
+- [ ] Dashboard → Your WorkDesks shows the same groups instead of one *Pull requests* group
+
+## Day page and Queue progress
+
+- [ ] Time page has *Day* and *Week* tabs, opens on the last one (Day at first); `⌘P` *Go to Day* / *Go to Time*, and *This week →* on a WorkDesk open the right tab; ◀ ▶ go through the days, ▶ stops at today
+- [ ] Totals: worked time matches the Time page for that day; Todos done, WorkDesks, Claude finished, Approved
+- [ ] Achieved lists Todos ticked that day with WorkDesk and time; yesterday shows Todos that were put into the archive since
+- [ ] WorkDesks: one with only a CI Signal and no time is not listed; a click on the name opens it
+- [ ] Queue: only Todos ticked today show as ticked; the header shows *✓ n today*
+- [ ] Queue: ticking the last Todo of a WorkDesk keeps it at the end as *all done* (green border); it is not a stop for `⌘⇧Enter`; a click opens it
+
+## Review comments with GitHub and a Claude per comment
+- [ ] Review → Comments on a branch with an open pull request: a thread you started on the same line shows under your local comment (two rings icon); a comment only here has the screen icon
+- [ ] *Send to PR* on a comment: it shows on GitHub in your pending review (not submitted), the icon turns to two rings; a line outside the diff gives an error that says so
+- [ ] *+ Reply* in a thread and *Edit* → *Save on GitHub* on your own comment: they show on GitHub after *Reload GitHub*; replies are drafts of the pending review
+- [ ] Threads of others with no local comment are listed after the comments; *outdated* shows for code that is gone; a click opens the diff at its line
+- [ ] A branch without a pull request or without GitHub login: the list works as before, with a short note why nothing was read
+- [ ] *Claude* on a comment: a Tab *Comment file:line* starts with the prompt, its terminal shows right of the diff; the comment shows *Claude works / waits / finished*; a second click shows the same session, not a new one; closing its Tab and clicking again starts a new one
+- [ ] The session column can be resized and remembers its width; *Hide* hides it, the Tab keeps running
+- [ ] Comment rows: file name and line first, the folder dimmed after it (full path on hover); ✓, Claude and ⋯ show on hover and on the picked comment; right-click gives the same menu (Resolve, Claude, Edit, Send to PR, Delete)
+- [ ] A comment with a session shows a dot and *Claude works / waits for you / finished / idle* under its name; a click shows the session
+- [ ] A comment sent to GitHub unchanged shows its text once (not again as the first thread comment); editing it here changes it on GitHub too; a first comment that differs (rewritten) is still shown in the thread
+- [ ] *Address all with Claude*: every open comment gets its own Tab and session at once (one with a session keeps it); each comment then shows its session's state; a click shows its terminal
+- [ ] `.review/workdesk.json` holds the links and sessions; the Local Review extension still reads `comments.json` as before
+
+## Two WorkDesks side by side
+- [ ] The two-halves icon in the left panel (and *Show two WorkDesks side by side* in `⌘P`) splits the WorkDesk area; the one on screen goes left, the right half says *Pick a WorkDesk in the right panel*; turning it off shows only the focused one
+- [ ] Right panel: WorkDesks | Queue tabs, remembered over a restart; a click opens on the right half; the left panel opens on the left half
+- [ ] The yellow line shows the half the keys act on; `⌘W`, `⌘T`, `Ctrl+Tab`, `⇧⌘F`, `⌘P` act on that half only
+- [ ] Clicking into a terminal, a file or a web page of the other half moves the keys there (and the left panel's highlight stays on the left WorkDesk)
+- [ ] A Signal of the WorkDesk only shown on the other half stays until you click into it
+- [ ] `⌘→` from the left half goes into a Pane of the right half
+- [ ] Opening the left WorkDesk in the right panel swaps the halves
+- [ ] Hidden side panel (`⌘\\`) keeps the right panel; clearing a WorkDesk empties its half
+- [ ] A WorkDesk on the other half that moves to Waiting is not parked or asked about
+
 ## Queue, pull request steps and Archive
 - [ ] A pull request added to a WorkDesk (`pr add`, started from a pull request, a review) gets its steps in the checklist, after the Todos it had; a second add does not add them twice
 - [ ] Settings → Templates → **Pull request steps**: changing the lines is used for the next pull request; the last step stays Approve / Ready for review
@@ -14,6 +63,7 @@ Tick what works, note what does not. Newest work first.
 - [ ] Opening a Signal row and pressing `⌘⇧Enter` once does not tick the Todo under it
 - [ ] Queue: one entry per Claude session with its tab name; sending a prompt shows *working · n min* within a few seconds, a question *waiting for you* (yellow), a stop *finished* with its message
 - [ ] Two Claude sessions in one WorkDesk are two entries; a click on one opens its tab; `⌘⇧Enter` on a session entry reads its Signal and goes to the next entry (also in the same WorkDesk)
+- [ ] Queue: a WorkDesk shows its whole checklist: ticked Todos struck through with a green tick, the next one with an empty box and ✓/clock, later ones dimmed; ✓ ticks it and the next one becomes the entry, still in view
 - [ ] A WorkDesk where only Claude works sits at the end (*Claude works*) and comes up when Claude asks or finishes
 - [ ] Review → Comments: *Resolve* strikes a comment through and drops it from the `💬 n` count; *Reopen*; `workdesk review resolve <id>` / `reopen <id>` from a terminal; `comments.md` shows `[x]`
 - [ ] Local Review extension 0.0.4: a comment resolved from WorkDesk or the CLI shows as resolved in VS Code without a reload; *Resolve* / *Reopen* on a comment there; editing a comment in VS Code afterwards keeps the tick
@@ -23,9 +73,10 @@ Tick what works, note what does not. Newest work first.
 
 ## Sidebar
 - [ ] First section is called **Working (N)** and N is the number of desks in it
-- [ ] Sections Waiting / Planned / Postponed: counts, folding, a Signal brings a desk back into Working
+- [ ] Sections Waiting / Planned / Postponed: counts, folding, a new Signal brings a desk back into Working; postponing a (parked) desk that already has an open Signal still postpones it
 - [ ] **Postponed starts folded** on a fresh settings file
 - [ ] Postpone dialog (1, 2, 4, 6 hours, tomorrow 06:00, own number); "Bring back now"
+- [ ] Postponing a running WorkDesk (sidebar right-click, details header, PRs in WorkDesks) asks *Park “name” too?*: Enter parks it (terminals shut down, it shows parked and postponed), *Keep running* only postpones, Escape does neither; a parked or planned one is postponed without the question; *Postpone all…* with running ones asks about those
 - [ ] Only parked and planned desks are dimmed; waiting and postponed are not
 - [ ] Rows under Planned still repeat "Planned" in their label (left as is; remove?)
 
@@ -372,3 +423,7 @@ Unit tests cover the tags and the view filter, the migration of the untagged lay
 - [ ] ⌘D (Go to definition) with the keyboard in a File pane: the picked definition opens in that pane (asks first when it has unsaved changes), not in a new Tab; from a terminal or a browser it still opens a new Tab
 - [ ] Images in a File pane: a .png, .jpg, .gif, .webp, .avif, .bmp or .ico opens as a picture on a checkerboard (transparency shows), fitted into the pane; the bar shows its pixel size and file size; *100%* (or a click on the picture) shows the real size with scrolling, *Fit* (or a click) fits it again; a damaged file says it could not be drawn
 - [ ] SVG: opens as a picture with *Source* in the file bar; Source shows the text to edit, *Picture* draws it again with the unsaved changes; typing while the picture is shown changes nothing
+- [ ] Local certificates: open `https://192.168.178.1` (Fritz!Box) → the certificate error page has *Trust this certificate and open* with the issuer and fingerprint; after it the page loads and the lock shows 🔐; its popup says *Trusted* with *Stop trusting*, which brings the error back; a public site with a bad certificate (e.g. https://self-signed.badssl.com) has no trust button; a restart keeps the trust
+- [ ] Opening apps from a page: sign in to `https://spherity.slack.com` from the Slack app (WorkDesk as default browser) → after the sign-in WorkDesk asks whether the site may use other apps; *Allow* opens the Slack app signed in, the next time it opens without asking; the site settings icon shows *Open apps* allowed with *Ask again*, Settings → Browser lists it with *Take back*; *Not now* opens nothing
+- [ ] Start WorkDesk from a Notion ticket with a key, pick a Project: a *Branch* field shows `feature/OITA-1234-<words of the title>` (umlauts as ae/oe/ue, at most 40 characters after the key); edit it and start → the branch folder has that name; clear it down to `feature/OITA-1234` → Start says the branch needs what it is about
+- [ ] Move a tab to another WorkDesk: right-click a tab with Claude running → *Move to WorkDesk…* says Claude runs in it; pick a running WorkDesk → the tab is gone here and open there, Claude goes on without a restart (the scrollback is there); its next question raises the Signal on the new WorkDesk and the Claude overview lists it there; `workdesk desk current` in it names the new one; park and start the new WorkDesk → Claude is resumed there; a parked or planned WorkDesk is greyed out (*start it first*); with one tab left the entry is disabled

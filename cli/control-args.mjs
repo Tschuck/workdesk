@@ -19,7 +19,7 @@ export const HELP = `workdesk <group> <command> [options]   (run in a WorkDesk t
 
   todo list | next | add <title> | done <id|next> | reopen <id>   next: the first open Todo of the checklist (a step of a pull request has its pr)
 
-  pr add <url|owner/repo#n> [--title <text>]   a pull request of yours, as a work item of this WorkDesk
+  pr add <url|owner/repo#n> [--title <text>] [--review]   a pull request of yours (--review: one you review), as a work item of this WorkDesk
 
   review state [--root <project|path>] [--preset <name>]   --preset: only the changed files of that Review preset
   review comment <file> <line> <text…> [--root <project|path>]
@@ -39,6 +39,7 @@ export function parseControl(argv) {
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i]
     if (a === '--yes') args.confirm = true
+    else if (a === '--review') args.role = 'review'
     else if (a === '--no-enter') args.enter = false
     else if (a === '--lines') args.lines = Number(rest[++i])
     else if (a === '--desk' || a === '--name' || a === '--root' || a === '--base' || a === '--preset' || a === '--stage') args[a.slice(2)] = rest[++i]

@@ -13,6 +13,7 @@ import { NotesEditor } from './NotesEditor'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { useOpenLink } from './OpenLink'
 import { Spinner } from './Spinner'
+import { ticketBranchName } from '../main/domain/stack'
 import { TodoDetail } from './TodoDetail'
 
 const clean = (e: Error) => e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
@@ -394,6 +395,13 @@ export function StartItemsPanel({ items, run, onClose, onStarted }: StartProps) 
   const input = useRef<HTMLInputElement>(null)
   const lone = items.length === 1 ? items[0] : undefined
   const keyedTicket = lone?.kind === 'ticket' && !!lone.ticketKey
+  const [branch, setBranch] = useState(() => {
+    try {
+      return keyedTicket ? ticketBranchName(lone.ticketKey!, lone.title) : ''
+    } catch {
+      return `feature/${lone?.ticketKey}-`
+    }
+  })
   const hasPr = items.some((i) => i.kind === 'pr')
 
   useEffect(() => {
@@ -417,6 +425,7 @@ export function StartItemsPanel({ items, run, onClose, onStarted }: StartProps) 
         items: items.flatMap((i) => deskItemOf(i) ?? []),
         branches: [],
         projects: picked,
+        ...(keyedTicket && picked.length > 0 ? { branch: branch.trim() } : {}),
         checkout
       })
       return result
@@ -443,7 +452,7 @@ export function StartItemsPanel({ items, run, onClose, onStarted }: StartProps) 
         </label>
         {keyedTicket && (
           <div className="field">
-            <span>Projects (one branch named after the ticket in each; none starts without a branch)</span>
+            <span>Projects (the branch below in each; none starts without a branch)</span>
             <div className="picker">
               {projects.map((p) => (
                 <label key={p.name}>
@@ -453,6 +462,12 @@ export function StartItemsPanel({ items, run, onClose, onStarted }: StartProps) 
               {projects.length === 0 && <em>Register a Project first.</em>}
             </div>
           </div>
+        )}
+        {keyedTicket && picked.length > 0 && (
+          <label className="field">
+            <span>Branch (the ticket key and what it is about)</span>
+            <input value={branch} disabled={busy} spellCheck={false} onChange={(e) => setBranch(e.target.value)} />
+          </label>
         )}
         {hasPr && (
           <>

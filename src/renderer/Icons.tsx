@@ -56,7 +56,12 @@ export const ICONS = {
   wrap: svg(<path d="M2.5 4h11M2.5 8h8.5a2 2 0 0 1 0 4H8.5M10 10.5L8.2 12 10 13.5M2.5 12h3" />),
   upload: svg(<path d="M8 10V2.5M5 5.2l3-3 3 3M3 12.5h10" />),
   sidebar: svg(<path d="M2.5 3h11v10h-11zM6.5 3v10" />),
+  more: svg(<path d="M3.5 8h.01M8 8h.01M12.5 8h.01" strokeWidth="2.4" />),
+  dual: svg(<path d="M2.5 3h11v10h-11zM8 3v10" />),
   review: svg(<path d="M2.5 4h6M2.5 8h4M2.5 12h6M9.5 10.5l2 2 3.5-4.5" />),
+  // a comment only in this checkout / one that is on GitHub too (two linked rings)
+  local: svg(<path d="M2.5 3.5h11v7h-11zM6 13.5h4M8 10.5v3" />),
+  synced: svg(<path d="M6.5 9.5a3 3 0 0 1 0-4.2l1.3-1.3a3 3 0 0 1 4.2 4.2l-.8.8M9.5 6.5a3 3 0 0 1 0 4.2l-1.3 1.3a3 3 0 0 1-4.2-4.2l.8-.8" />),
   store: svg(<path d="M8 2.5v7M5 6.8l3 3 3-3M3 12.5h10" />),
   reveal: svg(<path d="M8 4.2a3.8 3.8 0 1 0 0 7.6A3.8 3.8 0 0 0 8 4.2zM8 1.5v2.7M8 11.8v2.7M1.5 8h2.7M11.8 8h2.7" />)
 } as const

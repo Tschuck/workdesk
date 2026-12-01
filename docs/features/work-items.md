@@ -61,6 +61,8 @@ The Stage follows them too (unless you set it by hand, or the WorkDesk reviews p
 
 The author rarely clicks re-request. When every comment thread of yours is resolved or answered since your review (and a reply or new commits came), it counts as *Re-review* anyway. When your review is submitted and the WorkDesk turns to *Reviewed, waiting*, the Signals Claude raised before (finished, needs input) are cleared, so it moves to *Waiting* instead of staying in *Working* with a red number. A waiting WorkDesk that still runs shows a hint with a Park button.
 
+**A review WorkDesk by itself:** in *Settings → Projects*, tick *Start a review WorkDesk by itself when I am asked to review a pull request* on a Project. At the check of the pull requests (every five minutes while the app is in use, or the reload button), every open pull request of its repository where your review is requested (`review-requested:@me`, so never one of yours) gets a review WorkDesk, as if started with *Start…*: the pull request opens in a tab, the branch is checked out in the background (the first time the repository is cloned), and it is listed under *Review requested*. It is not opened for you. Drafts and dependency updates are left out, and so is one that is in a WorkDesk already. Each pull request is started this way once: a WorkDesk you cleared does not come back (it is kept in `sources/github-auto-reviews/tracked.json`).
+
 ## When a WorkDesk can be cleared
 
 A WorkDesk whose pull requests (work items and reviewed ones) are all merged or closed and whose Todos are resolved is listed in *Can be cleared*, also on the Dashboard, running or parked. A pull request whose state is not known yet keeps a WorkDesk out. Right-click → *Clear this WorkDesk…*.

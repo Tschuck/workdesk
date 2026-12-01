@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { BranchesService } from './branches-service'
 import { ClearService } from './clear-service'
-import { prBase, restackSteps, stackOrder, ticketBranchName } from './domain/stack'
+import { branchSlug, isTicketBranchName, prBase, restackSteps, stackOrder, ticketBranchName } from './domain/stack'
 import { buildDeskTree } from './domain/tree'
 import { ProjectRegistry } from './projects/projects'
 import { realRepoGit } from './projects/repo-git'
@@ -19,11 +19,28 @@ const sh = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, encodi
 describe('Stack rules', () => {
   const b = (branch: string, base?: string, project = 'api') => ({ project, branch, base, path: `/x/${branch}`, index: 1 })
 
-  it('names Ticket Branches after the key', () => {
-    expect(ticketBranchName('ENG-123')).toBe('ENG-123')
-    expect(ticketBranchName(' eng 123 ')).toBe('eng-123')
-    expect(ticketBranchName('a~b^c:d')).toBe('abcd')
-    expect(() => ticketBranchName('~~')).toThrow()
+  it('names Ticket Branches after the key and what the ticket is about', () => {
+    expect(ticketBranchName('OITA-1239', 'QEAA context')).toBe('feature/OITA-1239-qeaa-context')
+    expect(ticketBranchName(' oita 1239 ', 'OITA 1239: Prüfe den x5c-Kontext!')).toBe('feature/oita-1239-pruefe-den-x5c-kontext')
+    expect(ticketBranchName('a~b^c:d', 'Fix it')).toBe('feature/abcd-fix-it')
+    expect(() => ticketBranchName('~~', 'x')).toThrow()
+    expect(() => ticketBranchName('OITA-1', '  ')).toThrow(/about/)
+    expect(() => ticketBranchName('OITA-1', 'OITA-1')).toThrow(/about/)
+  })
+
+  it('keeps what a branch is about short, cut at a word', () => {
+    expect(branchSlug('[OITA-12] Créer la vérification', 'OITA-12')).toBe('creer-la-verification')
+    const long = branchSlug('Leaf only signing certificates for did x509 must be accepted by the verifier')
+    expect(long).toBe('leaf-only-signing-certificates-for-did')
+    expect(long.length).toBeLessThanOrEqual(40)
+  })
+
+  it('accepts only ticket branches that say what they are about', () => {
+    expect(isTicketBranchName('feature/OITA-1234-x5c-context', 'OITA-1234')).toBe(true)
+    expect(isTicketBranchName('OITA-1234-x5c-context', 'OITA-1234')).toBe(true)
+    expect(isTicketBranchName('feature/OITA-1234', 'OITA-1234')).toBe(false)
+    expect(isTicketBranchName('OITA-1234-', 'OITA-1234')).toBe(false)
+    expect(isTicketBranchName('feature/x5c-context', 'OITA-1234')).toBe(false)
   })
 
   it('orders a Stack base to tip and targets the previous Branch', () => {
@@ -89,13 +106,13 @@ describe('Ticket WorkDesks and Stacks on real git', () => {
   /** a Ticket WorkDesk from the ticket, with a branch named after it in each Project */
   const startTicket = (projects: string[], name = '') => branches.startFromItems({ name, todoIds: [], items: [TICKET], branches: [], projects, checkout: false })
 
-  it('starts a Ticket WorkDesk with one ticket-named Branch per picked Project', async () => {
+  it('starts a Ticket WorkDesk with one Branch per picked Project, named after the ticket key and title', async () => {
     const s = await startTicket(['api', 'web'], 'Login fix')
     const desk = s.desks[0]
     expect(desk.name).toBe('Login fix')
     expect(desk).toMatchObject({ id: 'eng-12', stage: 'implement', items: [TICKET] })
-    expect(desk.branches.map((b) => [b.project, b.branch])).toEqual([['api', 'ENG-12'], ['web', 'ENG-12']])
-    expect(await realRepoGit.currentBranch(desk.branches[0].path)).toBe('ENG-12')
+    expect(desk.branches.map((b) => [b.project, b.branch])).toEqual([['api', 'feature/ENG-12-fix-login'], ['web', 'feature/ENG-12-fix-login']])
+    expect(await realRepoGit.currentBranch(desk.branches[0].path)).toBe('feature/ENG-12-fix-login')
     expect(s.todos).toEqual([])
     await expect(startTicket(['api'])).rejects.toThrow(/already in a WorkDesk/)
   })
@@ -117,9 +134,9 @@ describe('Ticket WorkDesks and Stacks on real git', () => {
     s = await branches.combineDesks('eng-12', 'eng-13')
     const target = s.desks.find((d) => d.id === 'eng-12')!
     const other = s.desks.find((d) => d.id === 'eng-13')!
-    expect(target.branches.map((b) => [b.project, b.branch, b.index])).toEqual([['api', 'ENG-12', 1], ['web', 'ENG-13', 1]])
+    expect(target.branches.map((b) => [b.project, b.branch, b.index])).toEqual([['api', 'feature/ENG-12-fix-login', 1], ['web', 'feature/ENG-13-show-it', 1]])
     expect(target.branches[1].path).toBe(join(root, 'eng-12', 'web'))
-    expect(await realRepoGit.currentBranch(target.branches[1].path)).toBe('ENG-13')
+    expect(await realRepoGit.currentBranch(target.branches[1].path)).toBe('feature/ENG-13-show-it')
     expect(existsSync(join(root, 'eng-12', 'web', 'wip.txt'))).toBe(true)
     expect(existsSync(join(root, 'eng-12', 'web', '.review', 'comments.json'))).toBe(true)
     expect(existsSync(webDir)).toBe(false)
@@ -152,16 +169,17 @@ describe('Ticket WorkDesks and Stacks on real git', () => {
   it('needs a ticket key for Projects, and cleans up after failures', async () => {
     await expect(branches.startFromItems({ name: '', todoIds: [], items: [{ kind: 'ticket', id: 'p9', title: 'No key' }], branches: [], projects: ['api'], checkout: false })).rejects.toThrow(/ticket with a key/)
     await expect(startTicket(['nope'])).rejects.toThrow(/Unknown Project/)
+    await expect(branches.startFromItems({ name: '', todoIds: [], items: [TICKET], branches: [], projects: ['api'], branch: 'feature/ENG-12', checkout: false })).rejects.toThrow(/what it is about/)
     expect(existsSync(join(root, 'eng-12'))).toBe(false)
     expect(service.getState().desks).toEqual([])
   })
 
   it('builds a 3-branch Stack with correct bases and proposes a restack but never runs it', async () => {
     let s = await startTicket(['api'])
-    s = await branches.addBranch('eng-12', 'api', 'ENG-12-b', 'ENG-12')
+    s = await branches.addBranch('eng-12', 'api', 'ENG-12-b', 'feature/ENG-12-fix-login')
     s = await branches.addBranch('eng-12', 'api', 'ENG-12-c', 'ENG-12-b')
     const desk = s.desks[0]
-    expect(desk.branches.map((b) => [b.branch, b.base])).toEqual([['ENG-12', undefined], ['ENG-12-b', 'ENG-12'], ['ENG-12-c', 'ENG-12-b']])
+    expect(desk.branches.map((b) => [b.branch, b.base])).toEqual([['feature/ENG-12-fix-login', undefined], ['ENG-12-b', 'feature/ENG-12-fix-login'], ['ENG-12-c', 'ENG-12-b']])
     expect(desk.branches.map((b) => b.index)).toEqual([1, 2, 3])
     const [p] = buildDeskTree(desk)
     expect(p.branches[0].children[0].children[0].branch.branch).toBe('ENG-12-c')
@@ -173,14 +191,14 @@ describe('Ticket WorkDesks and Stacks on real git', () => {
     sh(apiDir, 'commit', '-m', 'base work')
     const plan = await branches.restackPlan('eng-12')
     expect(plan).toEqual([
-      { project: 'api', branch: 'ENG-12-b', onto: 'ENG-12' },
+      { project: 'api', branch: 'ENG-12-b', onto: 'feature/ENG-12-fix-login' },
       { project: 'api', branch: 'ENG-12-c', onto: 'ENG-12-b' }
     ])
     // proposing changed nothing
     expect(sh(desk.branches[1].path, 'log', '--oneline').split('\n')).toHaveLength(1)
 
     // it is done by hand, in the branch's folder; afterwards nothing is proposed any more
-    sh(desk.branches[1].path, 'rebase', 'ENG-12')
+    sh(desk.branches[1].path, 'rebase', 'feature/ENG-12-fix-login')
     sh(desk.branches[2].path, 'rebase', 'ENG-12-b')
     expect(await branches.restackPlan('eng-12')).toEqual([])
   })
@@ -188,8 +206,8 @@ describe('Ticket WorkDesks and Stacks on real git', () => {
   it('runs a Project\'s checkout commands for every checked out branch, and only for Projects that have some', async () => {
     await setCommands('api', ['  pnpm install ', '', 'pnpm build'])
     await startTicket(['api', 'web'])
-    expect(ran).toEqual(['eng-12:api:ENG-12:pnpm install && pnpm build'])
-    await branches.addBranch('eng-12', 'api', 'ENG-12-b', 'ENG-12')
+    expect(ran).toEqual(['eng-12:api:feature/ENG-12-fix-login:pnpm install && pnpm build'])
+    await branches.addBranch('eng-12', 'api', 'ENG-12-b', 'feature/ENG-12-fix-login')
     expect(ran).toHaveLength(2)
     expect(ran[1]).toBe('eng-12:api:ENG-12-b:pnpm install && pnpm build')
     await branches.addBranch('eng-12', 'web', 'side')

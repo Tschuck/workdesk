@@ -25,7 +25,7 @@ The Dashboard answers one question: what next? From top to bottom:
   | purple | a WorkDesk that can be cleared |
 
   A click opens the WorkDesk. The row has *Mark read*, *Open on GitHub* or *Clear…*.
-- **Your WorkDesks** by section, and **What next?**: open Todos (due ones first, overdue marked) with tick and snooze, and postponed WorkDesks with when they come back.
+- **Your WorkDesks** by section (the pull requests of colleagues in one group per status, as in the left panel), and **What next?**: open Todos (due ones first, overdue marked) with tick and snooze, and postponed WorkDesks with when they come back.
 - **Claude sessions:** every Claude running in a WorkDesk, with its Account, state and last message. See [Claude](./claude.md).
 - **Start working:** Todos, pull requests and tickets in one list. See [Work items](./work-items.md).
 
@@ -38,6 +38,16 @@ The reload icon in the left panel's header runs the five-minute background round
 ## Activity
 
 *Activity* at the bottom of the left panel lists the newest events of all WorkDesks: Stage changes, branches, pull request updates, Signals and Todos, each with the WorkDesk it happened in. A click opens that WorkDesk.
+
+## Day
+
+The **Time** page (the clock in the side bar) has two tabs, *Day* and *Week*; it opens on the last one used (*Day* at first). *Day* (or *Go to Day* in `⌘P`) shows what was done on a day; ◀ ▶ go to the days before.
+
+- **On top:** the time worked, the Todos ticked off, the WorkDesks worked in, the Claude sessions that finished in them and the pull requests approved (their *Approve* step ticked).
+- **Achieved:** every Todo ticked off that day, with its WorkDesk and the time, also Todos of no WorkDesk (older days from the archive).
+- **WorkDesks:** each WorkDesk with time, a ticked Todo or a change of yours (a branch added, parked, renamed, …) that day, the most time first: its time and how often a Claude finished or asked you there, its ticked Todos, and the other lines of its event log of that day (pull request news, Stage, branches, parking). Signals and pull request news alone do not make a WorkDesk one you worked in.
+
+The event log keeps the last 500 lines of each WorkDesk; a cleared WorkDesk is no longer listed, its time stays in the total.
 
 ## Time
 

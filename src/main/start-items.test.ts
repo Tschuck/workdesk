@@ -50,8 +50,8 @@ describe('starting a WorkDesk from work items', () => {
     const s = await branches.startFromItems(request({ items: [ticket], projects: ['api'], name: 'Login' }))
     expect(s.todos).toEqual([])
     expect(s.desks[0]).toMatchObject({ id: 'eng-12', name: 'Login', presence: 'inactive', items: [ticket] })
-    expect(s.desks[0].branches.map((b) => b.branch)).toEqual(['ENG-12'])
-    expect(await realRepoGit.currentBranch(s.desks[0].branches[0].path)).toBe('ENG-12')
+    expect(s.desks[0].branches.map((b) => b.branch)).toEqual(['feature/ENG-12-fix-login'])
+    expect(await realRepoGit.currentBranch(s.desks[0].branches[0].path)).toBe('feature/ENG-12-fix-login')
   })
 
   it('puts Todos into the WorkDesk together with a ticket, as a Plain one', async () => {

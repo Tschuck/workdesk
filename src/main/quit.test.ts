@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { describeRunning, QuitController, Settings, type QuitChoice } from './quit'
+import { describeRunning, QuitController, REVIEW_PANELS, Settings, type QuitChoice } from './quit'
 import { createTmux } from './terminal/tmux'
 import { createTmuxAdmin, runningIn, summarize } from './terminal/tmux-admin'
 
@@ -142,11 +142,11 @@ describe('app settings', () => {
     const file = join(dir, 'settings.json')
     const s = new Settings(file)
     await s.load()
-    expect(s.panels).toEqual({ activity: true, claude: true, performance: true, desks: true, waiting: true, planned: true, postponed: false, closable: true, reviews: true, archive: false })
+    expect(s.panels).toEqual({ activity: true, claude: true, performance: true, desks: true, waiting: true, planned: true, postponed: false, closable: true, archive: false, ...REVIEW_PANELS })
     await s.setPanels({ claude: false, performance: false, postponed: true, activity: 'x' as never })
     const again = new Settings(file)
     await again.load()
-    expect(again.panels).toEqual({ activity: true, claude: false, performance: false, desks: true, waiting: true, planned: true, postponed: true, closable: true, reviews: true, archive: false })
+    expect(again.panels).toEqual({ activity: true, claude: false, performance: false, desks: true, waiting: true, planned: true, postponed: true, closable: true, archive: false, ...REVIEW_PANELS })
   })
 })
 

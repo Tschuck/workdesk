@@ -42,7 +42,7 @@
 
 /* review mode */
 .rv-base { display: flex; align-items: center; gap: 6px; padding: 2px 8px; }
-.rv-base select { flex: 1; min-width: 0; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px; }
+.rv-base select, .rv-base input { flex: 1; min-width: 0; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px; }
 .rv-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 8px; }
 .rv-count { font-size: 10.5px; color: var(--yellow); padding-left: 6px; flex: none; }
 .git-root .file-leaf .git-letter { margin-left: auto; }

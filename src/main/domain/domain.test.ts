@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activate, park, postpone, reactivate } from './presence'
+import { activate, isRunning, park, postpone, reactivate } from './presence'
 import { isWaiting, orderDesks, orderSection, reprioritize, sectionOf, sidebarOrder } from './order'
 import { acknowledgeOnOpen, acknowledgePane, addSignal, markRead, oldestOpenSignal } from './signal'
 import { applyDerivedStage, clearOverride, initialStage, isValidStage, isWaitingStage, setStageByHand, STAGES } from './stage'
@@ -116,6 +116,10 @@ describe('WorkDesk order', () => {
     expect(sectionOf(desk('a', { postponedUntil: 2000, stage: 'waiting', signals: [sig('s', 1)] }), now)).toBe('live')
     expect(postpone(desk('a', { postponedUntil: 2000 }), undefined)).not.toHaveProperty('postponedUntil')
     expect(postpone(desk('a'), 5000).postponedUntil).toBe(5000)
+    // a Signal that was already open when it was postponed does not bring it back, a newer one does
+    expect(sectionOf(postpone(desk('a', { presence: 'parked', signals: [sig('s', 1)] }), 2000, 500), now)).toBe('postponed')
+    expect(sectionOf(postpone(desk('a', { presence: 'parked', signals: [sig('s', 600)] }), 2000, 500), now)).toBe('live')
+    expect(postpone(postpone(desk('a'), 5000, 500), undefined)).not.toHaveProperty('postponedAt')
   })
 
   it('dims only the parked and the planned WorkDesks: a waiting or postponed one has a section of its own', () => {
@@ -167,5 +171,9 @@ describe('presence', () => {
     expect(parked.presence).toBe('parked')
     expect(reactivate(parked).presence).toBe('inactive')
     expect(() => reactivate(desk('b'))).toThrow()
+  })
+
+  it('counts active and inactive desks as running, so postponing one asks to park it', () => {
+    expect((['active', 'inactive', 'parked', 'planned'] as const).map((presence) => isRunning({ presence }))).toEqual([true, true, false, false])
   })
 })

@@ -19,6 +19,7 @@ import type { GroupSettings } from '../main/domain/bookmark-groups'
 import type { ImportSource } from '../main/bookmark-import'
 import type { ImportItem, ImportNode } from '../main/domain/bookmark-import'
 import type { BranchPrs, DeskPrs } from '../main/sources/desk-prs'
+import type { CommentThreads } from '../main/review-threads'
 import type { PrsState } from '../main/sources/prs-service'
 import type { PreflightIssue } from '../main/projects/worktrees'
 import type { ClearBranch, ClearBranchPick } from '../main/clear-service'
@@ -158,6 +159,8 @@ export interface WorkDeskApi {
   onPinnedTabs(listener: (pins: Record<string, PinnedTab[]>) => void): () => void
   /** a copy of a Tab with pages (its pages stay on their addresses), right after it */
   duplicateTab(deskId: string, tabId: string): Promise<DeskLayout>
+  /** move a Tab to another WorkDesk; its terminals keep running there (a Claude too); the layout of the WorkDesk it left */
+  moveTabToDesk(deskId: string, tabId: string, targetDeskId: string): Promise<DeskLayout>
   /** a Tab dropped on a Pane of another Tab: its content goes beside / above that Pane and the Tab is gone */
   mergeTab(deskId: string, fromTabId: string, toTabId: string, paneId: string, direction: SplitDirection, before: boolean): Promise<DeskLayout>
   setActiveTab(deskId: string, tabId: string): Promise<DeskLayout>
@@ -178,6 +181,8 @@ export interface WorkDeskApi {
   openExternal(url: string): Promise<void>
   /** put text on the system clipboard (a selection in a terminal) */
   writeClipboard(text: string): Promise<void>
+  /** where on disk a dropped file is (a file dragged in from the Finder) */
+  pathForFile(file: File): string
   /** the colour themes of the extensions installed in VS Code, and the one it uses */
   codeThemes(): Promise<CodeThemes>
   /** the font of the editor in your VS Code (family, size, spacing), as far as it is set */
@@ -205,6 +210,8 @@ export interface WorkDeskApi {
   recentEvents(limit?: number): Promise<RecentEvent[]>
   /** the newest entries of a WorkDesk's event log, newest first */
   deskEvents(deskId: string, limit?: number): Promise<DeskEvent[]>
+  /** the events of a day (`YYYY-MM-DD`) per WorkDesk id */
+  dayEvents(day: string): Promise<Record<string, DeskEvent[]>>
   parkDesk(deskId: string): Promise<AppState>
   /** archive a WorkDesk (it is parked too) or move it back to Working */
   archiveDesk(deskId: string, archived: boolean): Promise<AppState>
@@ -243,6 +250,10 @@ export interface WorkDeskApi {
   findPage(url: string): Promise<{ deskId: string; tabId: string } | undefined>
   /** the certificate the server of this page showed (what the browser checked), once the page was loaded */
   certificateInfo(url: string): Promise<CertificateInfo | undefined>
+  /** trust the certificate the server of this page showed last, although the browser refuses it; only for an address on your own network */
+  certificateTrust(url: string): Promise<void>
+  /** stop trusting the certificate of this host */
+  certificateUntrust(host: string): Promise<void>
   /** the folders whose files can be opened: the Branches of the WorkDesk and its scratch folder */
   filesRoots(deskId: string): Promise<FileRoot[]>
   /** the files of a root (relative paths): tracked and untracked, not ignored */
@@ -292,6 +303,16 @@ export interface WorkDeskApi {
   diagnosticsCheck(deskId: string, rootPath: string): Promise<Diagnostics>
   /** review mode: changed files since the merge base with the base branch, and the comments */
   reviewState(deskId: string, rootPath: string): Promise<ReviewState>
+  /** the GitHub threads of the comments of a Branch folder (and the threads of no comment), and the Claude session of each */
+  reviewThreads(deskId: string, rootPath: string): Promise<CommentThreads>
+  /** a local comment into your pending review on GitHub, linked to it */
+  reviewSendComment(deskId: string, rootPath: string, commentId: string): Promise<void>
+  /** a reply in a GitHub thread, into your pending review */
+  reviewReply(deskId: string, rootPath: string, threadId: string, body: string): Promise<void>
+  /** change the text of a comment of yours on GitHub */
+  reviewEditRemote(deskId: string, rootPath: string, commentNodeId: string, body: string): Promise<void>
+  /** the Claude session of a comment: started in its own Tab, or the one started before */
+  reviewCommentSession(deskId: string, rootPath: string, commentId: string): Promise<{ tabId: string; paneId: string }>
   reviewBranches(deskId: string, rootPath: string): Promise<string[]>
   /** the newest commits of the folder's Branch, to pick one as the base of the review */
   reviewCommits(deskId: string, rootPath: string): Promise<{ sha: string; title: string }[]>
@@ -349,6 +370,8 @@ export interface WorkDeskApi {
   setCheckoutCommands(name: string, commands: string[]): Promise<ProjectInfo[]>
   /** link the stored `.env` files into every new Branch of the Project (the default) or not */
   setSharedEnv(name: string, on: boolean): Promise<ProjectInfo[]>
+  /** start a review WorkDesk by itself for each pull request of the Project you are asked to review */
+  setAutoReviewDesks(name: string, on: boolean): Promise<ProjectInfo[]>
   envSync(deskId: string, project: string, branch: string): Promise<EnvActionResult>
   envLink(deskId: string, project: string, branch: string, force?: boolean): Promise<EnvActionResult>
   envSetup(deskId: string, project: string, branch: string): Promise<EnvActionResult>
@@ -632,6 +655,7 @@ export const IPC = {
   mergeTab: 'layout:merge-tab',
   movePaneBeside: 'layout:move-pane-beside',
   duplicateTab: 'layout:duplicate-tab',
+  moveTabToDesk: 'layout:move-tab-to-desk',
   togglePinTab: 'layout:toggle-pin',
   reopenClosed: 'layout:reopen-closed',
   setTabGroup: 'layout:set-tab-group',
@@ -675,6 +699,7 @@ export const IPC = {
   panelsSet: 'app:panels-set',
   deskEvents: 'desks:events',
   recentEvents: 'desks:recent-events',
+  dayEvents: 'desks:day-events',
   parkDesk: 'desks:park',
   archiveDesk: 'desks:archive',
   postponeDesk: 'desks:postpone',
@@ -722,6 +747,11 @@ export const IPC = {
   gitCommit: 'git:commit',
   diagnosticsCheck: 'diagnostics:check',
   reviewState: 'review:state',
+  reviewThreads: 'review:threads',
+  reviewSendComment: 'review:send-comment',
+  reviewReply: 'review:reply',
+  reviewEditRemote: 'review:edit-remote',
+  reviewCommentSession: 'review:comment-session',
   reviewBranches: 'review:branches',
   reviewCommits: 'review:commits',
   reviewPresets: 'review:presets',
@@ -737,6 +767,8 @@ export const IPC = {
   reviewUpdateNote: 'review:update-note',
   reviewRemoveNote: 'review:remove-note',
   certificateInfo: 'page:certificate',
+  certificateTrust: 'page:certificate-trust',
+  certificateUntrust: 'page:certificate-untrust',
   historySearch: 'history:search',
   historyList: 'history:list',
   historyForget: 'history:forget',
@@ -763,6 +795,7 @@ export const IPC = {
   setEnvSetup: 'projects:set-env-setup',
   setCheckoutCommands: 'projects:set-checkout-commands',
   setSharedEnv: 'projects:set-shared-env',
+  setAutoReviewDesks: 'projects:set-auto-review-desks',
   layoutChanged: 'layout:changed',
   envSync: 'env:sync',
   envLink: 'env:link',

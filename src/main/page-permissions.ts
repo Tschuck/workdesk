@@ -1,8 +1,8 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 
-export { askableOrigin, mayAsk, PERMISSION_LABEL, wanted, type Grant, type PagePermission } from './domain/page-origin'
-import { askableOrigin, type Grant, type PagePermission } from './domain/page-origin'
+export { askableOrigin, isAppLink, mayAsk, PAGE_PERMISSIONS, PERMISSION_LABEL, wanted, type Grant, type PagePermission } from './domain/page-origin'
+import { askableOrigin, PAGE_PERMISSIONS, type Grant, type PagePermission } from './domain/page-origin'
 
 /** Answers kept for the next visit: only "allow" is kept, a refusal is asked again. */
 export interface GrantStore {
@@ -15,7 +15,7 @@ export class FileGrantStore implements GrantStore {
   async load(): Promise<Grant[]> {
     try {
       const j = JSON.parse(await readFile(this.file, 'utf8'))
-      return Array.isArray(j) ? j.filter((g): g is Grant => typeof g?.origin === 'string' && ['camera', 'microphone', 'screen'].includes(g?.permission)) : []
+      return Array.isArray(j) ? j.filter((g): g is Grant => typeof g?.origin === 'string' && PAGE_PERMISSIONS.includes(g?.permission)) : []
     } catch {
       return []
     }

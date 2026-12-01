@@ -30,11 +30,11 @@ A single timestamped event in a WorkDesk that needs the user: Claude needs input
 _Avoid_: notification, alert, status
 
 **WorkDesk order**:
-The order of the sidebar: sections by what a WorkDesk is doing — **Working** (in use), **Waiting** (a waiting Stage and no open Signal), **Pull requests** (WorkDesks with pull requests of colleagues to review and none of your own, running or waiting alike), **Planned** and **Postponed** — and inside a section the user's manual priority order. Parked WorkDesks stay in the section they belong to. A running WorkDesk keeps its place whatever its Signals; a parked one with an open Signal goes on top of its section. A Signal brings a waiting or postponed WorkDesk back into **Working**.
+The order of the sidebar: sections by what a WorkDesk is doing — **Working** (in use), **Waiting** (a waiting Stage and no open Signal), **Pull requests**, one section per status (re-review requested, review requested, changes requested, commented, approved, merged or closed, other; WorkDesks with pull requests of colleagues to review and none of your own, running or waiting alike), **Planned** and **Postponed** — and inside a section the user's manual priority order. Parked WorkDesks stay in the section they belong to. A running WorkDesk keeps its place whatever its Signals; a parked one with an open Signal goes on top of its section. A Signal brings a waiting or postponed WorkDesk back into **Working**.
 _Avoid_: ranking, sorting
 
 **WorkDesk presence**:
-Whether a WorkDesk is on screen: **active** (shown; exactly one WorkDesk at a time), **inactive** (hidden but still running, so it can raise Signals), **parked** (explicitly shut down to free resources, restored on reactivation; a flag on the row, not a section) or **planned** (chosen for today but not started: nothing runs and nothing is checked out, it only shows its work items and what they are about; opening it starts it). Reactivating all parked WorkDesks never starts planned ones.
+Whether a WorkDesk is on screen: **active** (shown and the keys act on it; exactly one WorkDesk at a time, also with two side by side, where the other half shows an inactive one), **inactive** (hidden but still running, so it can raise Signals), **parked** (explicitly shut down to free resources, restored on reactivation; a flag on the row, not a section) or **planned** (chosen for today but not started: nothing runs and nothing is checked out, it only shows its work items and what they are about; opening it starts it). Reactivating all parked WorkDesks never starts planned ones.
 _Avoid_: state, mode, suspended
 
 **Postponed**:
@@ -62,8 +62,12 @@ The Todos each pull request adds to the desk checklist of its WorkDesk: a list s
 _Avoid_: tasks, subtasks, PR todo
 
 **Queue**:
-The second view of the left panel: per WorkDesk with something for you its entries, one per Claude session (asking, finished, working), one per other open Signal, and the first open Todo of its desk checklist; in WorkDesk order, with the WorkDesks put back with **Later** and those where only Claude works at the end. A working session is shown but not stopped at. Archived, postponed and clearable WorkDesks are not in it. **Done, next** and **Later, next** go round it. It is worked out, not stored (Later is forgotten on a restart).
+The second view of the left panel: per WorkDesk with something for you its entries, one per Claude session (asking, finished, working), one per other open Signal, and its desk checklist, the first open Todo being the one to do (the Todos ticked today and the ones after it are only shown); in WorkDesk order, with the WorkDesks put back with **Later** and those where only Claude works at the end. A working session is shown but not stopped at. Archived, postponed and clearable WorkDesks are not in it. **Done, next** and **Later, next** go round it. It is worked out, not stored (Later is forgotten on a restart).
 _Avoid_: inbox, Today (that is the set of WorkDesks), What next? (that is the Dashboard list across all Todos)
+
+**Day page**:
+What was done on a day: time worked, the Todos ticked off, and per WorkDesk worked in its ticked Todos and the lines of its event log of that day. Worked out from the time log, the Todos (and their archive) and the event logs, not stored.
+_Avoid_: Today (that is the set of WorkDesks), report, standup
 
 **Archived WorkDesk**:
 A WorkDesk put away for later use: parked and listed in the **Archive** section of the left panel until moved back to Working. A Signal does not bring it back. Not the archive of the Status Repo (`archive/`), where resolved Todos and cleared WorkDesks go.

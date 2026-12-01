@@ -83,6 +83,19 @@ adapters that are built against the documented APIs, covered by unit tests with 
 - [ ] A per-Profile default provider; the pull request pages of a Profile other than the one in view (a PR detail is read with the login of the Profile in view)
 - [ ] Sync of `profiles.json` (names and colours) between machines
 
+## 7. Meetings, mail and chat
+- [ ] Meetings from the calendar's secret iCal URL (one per Profile, in the Keychain, read every few minutes): a meeting bound to a WorkDesk raises a *Meeting in 5 min* Signal there (with its call link), so it shows in the Queue; bound by hand (by the event's UID, so a repeating meeting stays bound) or found by the WorkDesk's ticket key, pull request URL or name in its title or description; a meeting in no WorkDesk gets a system notification and a Dashboard entry
+- [ ] Incoming mail as a Signal: a mail in a thread attached to a WorkDesk (or from a sender bound to it) raises a Signal there; needs Gmail access (OAuth and `history.list`, or IMAP with an app password)
+- [ ] Slack: attach a thread to a WorkDesk as a work item (permalink, opens in a Browser pane); later a *New reply* Signal (user token, `conversations.replies` on the attached threads only)
+
+## 8. Two WorkDesks at once
+- [x] Side by side: two WorkDesks, one on each half, the right one picked in a WorkDesks / Queue panel on the right; the keys act on the half you work in, working in the other half makes it the one on screen
+- [ ] A resizer between the two halves and for the right panel (both are fixed: half and half, the default panel width)
+- [x] Review with one Claude session per comment: comments on the left, the code in the middle, the session of the picked comment on the right; the app gives each open comment its session, all at once (no commits)
+- [x] Review comments coupled to the pull request's threads: synced / local icon, the thread under the comment, replies and edits into the pending review, *Send to PR*
+- [ ] Review threads: show them in the diff at their line too (now only in the Comments list); resolve a thread on GitHub from here; follow a line through new commits (a comment's line is the working tree's, GitHub's the pushed head's)
+- [ ] An orchestrating Claude for the comment sessions (when comments depend on each other), instead of one after the other
+
 ## Suggested order
 1. Section -1 (performance), then section 0, so the base is trusted
 2. Todos in a desk + "What next?" view

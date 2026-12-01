@@ -17,6 +17,13 @@ class FakeTmux implements Tmux {
   async hasWindow(s: string, w: string) { return this.windows.has(`${s}:${w}`) }
   async ensureWindow(s: string, w: string, _cwd: string, command?: string) { this.sessions.add(s); this.windows.set(`${s}:${w}`, command) }
   async killWindow(s: string, w: string) { this.windows.delete(`${s}:${w}`) }
+  async moveWindow(from: string, w: string, to: string) {
+    if (!this.windows.has(`${from}:${w}`)) return false
+    this.windows.set(`${to}:${w}`, this.windows.get(`${from}:${w}`))
+    this.windows.delete(`${from}:${w}`)
+    this.sessions.add(to)
+    return true
+  }
   async killSession(s: string) {
     this.sessions.delete(s)
     for (const k of [...this.windows.keys()]) if (k.startsWith(s + ':')) this.windows.delete(k)

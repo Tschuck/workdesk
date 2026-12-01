@@ -1,5 +1,6 @@
 import { isWaitingStage } from './stage'
 import { isPostponed } from './postpone'
+import { REVIEW_GROUPS, reviewGroupOf } from './review'
 import { oldestOpenSignal } from './signal'
 import type { WorkDesk } from './types'
 
@@ -80,10 +81,14 @@ export function orderSection(desks: readonly WorkDesk[]): OrderedDesk[] {
     .map((desk) => ({ desk, dimmed: desk.presence === 'planned' || desk.presence === 'parked' }))
 }
 
-/** The WorkDesks as the left panel lists them (and as ⌘1…⌘9 number them): the ones in use, the waiting, the pull requests, the planned, the postponed, then the archived. */
+/** The WorkDesks as the left panel lists them (and as ⌘1…⌘9 number them): the ones in use, the waiting, the pull requests (by group), the planned, the postponed, then the archived. */
 export function sidebarOrder(desks: readonly WorkDesk[], closable?: ReadonlySet<string>): OrderedDesk[] {
   const now = Date.now()
-  return (['live', 'waiting', 'reviews', 'closable', 'planned', 'postponed', 'archive'] as const).flatMap((s) => orderSection(desks.filter((d) => sectionOf(d, now, closable) === s)))
+  return (['live', 'waiting', 'reviews', 'closable', 'planned', 'postponed', 'archive'] as const).flatMap((s) => {
+    const ordered = orderSection(desks.filter((d) => sectionOf(d, now, closable) === s))
+    // the Pull requests section is listed in its groups
+    return s === 'reviews' ? REVIEW_GROUPS.flatMap((g) => ordered.filter((o) => reviewGroupOf(o.desk) === g.id)) : ordered
+  })
 }
 
 export function orderDesks(desks: readonly WorkDesk[]): OrderedDesk[] {

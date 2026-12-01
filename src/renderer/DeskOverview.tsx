@@ -3,6 +3,7 @@ import type { AppState } from '../shared/api'
 import { deskChecklist } from '../main/domain/desk-todos'
 import type { RecentEvent } from '../main/domain/events'
 import { orderSection, sectionOf, type SidebarSection } from '../main/domain/order'
+import { REVIEW_GROUPS, reviewGroupOf } from '../main/domain/review'
 import { openSignals } from '../main/domain/signal'
 import { closableDeskIds } from '../main/domain/closable'
 import { usePrStates } from './PrStates'
@@ -77,15 +78,18 @@ export function DeskOverview({ state, openDesk }: { state: AppState; openDesk: (
   return (
     <div className="panel desk-overview">
       <h3>Your WorkDesks ({state.desks.length})</h3>
-      {SECTIONS.map((s) => {
+      {SECTIONS.flatMap((s) => {
         const desks = orderSection(state.desks.filter((d) => sectionOf(d, now, closable) === s.id))
-        if (desks.length === 0) return null
-        return (
-          <div key={s.id} className="dov-group">
-            <h4>{s.label} ({desks.length})</h4>
-            <ul className="work-items">{desks.map(row)}</ul>
-          </div>
-        )
+        // the pull requests of colleagues: one group per status, as in the left panel
+        const groups = s.id === 'reviews' ? REVIEW_GROUPS.map((g) => ({ key: g.id, label: g.label, desks: desks.filter((o) => reviewGroupOf(o.desk) === g.id) })) : [{ key: s.id, label: s.label, desks }]
+        return groups
+          .filter((g) => g.desks.length > 0)
+          .map((g) => (
+            <div key={g.key} className="dov-group">
+              <h4>{g.label} ({g.desks.length})</h4>
+              <ul className="work-items">{g.desks.map(row)}</ul>
+            </div>
+          ))
       })}
     </div>
   )

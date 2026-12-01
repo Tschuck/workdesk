@@ -36,3 +36,28 @@ export function diffPr(prev: PrSnapshot | undefined, next: PrSnapshot): PrChange
   }
   return { stage, signals }
 }
+
+/** The groups of the Pull requests section of the left panel, in the order they are listed: what needs you first. */
+export const REVIEW_GROUPS = [
+  { id: 're-review', label: 'Re-review requested' },
+  { id: 'to-review', label: 'Review requested' },
+  { id: 'changes', label: 'Changes requested, waiting' },
+  { id: 'commented', label: 'Commented, waiting' },
+  { id: 'approved', label: 'Approved, waiting' },
+  { id: 'done', label: 'Merged or closed' },
+  { id: 'other', label: 'Other' }
+] as const
+
+export type ReviewGroup = (typeof REVIEW_GROUPS)[number]['id']
+
+/**
+ * The group of a review WorkDesk: its Stage, and when it waits on the author, your latest verdict on its open pull requests (changes
+ * requested on any of them, approved on all, else commented). A Stage set by hand outside the review ones is Other.
+ */
+export function reviewGroupOf(desk: { stage: Stage; reviews?: readonly ReviewInfo[] }): ReviewGroup {
+  if (desk.stage === 're-review' || desk.stage === 'to-review' || desk.stage === 'done') return desk.stage
+  if (desk.stage !== 'reviewed-waiting') return 'other'
+  const verdicts = (desk.reviews ?? []).flatMap((r) => (r.snapshot?.state === 'open' ? [r.snapshot.myReview?.state] : []))
+  if (verdicts.includes('CHANGES_REQUESTED')) return 'changes'
+  return verdicts.length > 0 && verdicts.every((v) => v === 'APPROVED') ? 'approved' : 'commented'
+}

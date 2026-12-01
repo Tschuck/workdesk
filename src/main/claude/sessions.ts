@@ -33,6 +33,15 @@ export class ClaudeSessions {
     await writeFile(file(this.root, deskId), JSON.stringify([...all, session], null, 2) + '\n')
   }
 
+  /** The sessions of these Panes go with them to another WorkDesk (a Tab that moved), so they are resumed there after parking. */
+  async move(fromDeskId: string, toDeskId: string, paneIds: readonly string[]): Promise<void> {
+    const moving = (await this.list(fromDeskId)).filter((s) => paneIds.includes(s.paneId))
+    if (moving.length === 0) return
+    const staying = (await this.list(fromDeskId)).filter((s) => !paneIds.includes(s.paneId))
+    await writeFile(file(this.root, fromDeskId), JSON.stringify(staying, null, 2) + '\n')
+    for (const s of moving) await this.record(toDeskId, s)
+  }
+
   /** The command that brings a Claude session back in the Pane that had it. */
   async resumeCommand(deskId: string, paneId: string): Promise<string | undefined> {
     const s = (await this.list(deskId)).find((x) => x.paneId === paneId)

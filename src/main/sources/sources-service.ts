@@ -10,6 +10,7 @@ import type { WorkDeskService } from '../service'
 import { repoFromUrl, type PrTodoState } from '../domain/prs'
 import { matchesRepo, needingWork, parsePrId, type GithubApi, type OpenPr, type PrInfo, type WatchedPrState } from './github/api'
 import { watchedPrs } from './pr-watch'
+import { AUTO_REVIEW_ID, autoReviewPicks } from './auto-reviews'
 import { RemoteCache } from '../remote-cache'
 import { DEFAULT_PROFILE_ID } from '../domain/profiles'
 import { prReadiness, READINESS_LABEL } from '../domain/prs'
@@ -194,6 +195,18 @@ export class SourcesService {
       const { api, me } = await this.d.github()
       return api.prDetails(owner, repo, number, me, Date.now())
     }, { refresh })
+  }
+
+  /** The new review requests to start a review WorkDesk for by itself (see autoReviewPicks); asks GitHub only when a Project has it on. */
+  async autoReviewRequests(): Promise<Candidate[]> {
+    const projects = await this.d.registry.listVisibleWithUrls()
+    if (!projects.some((p) => p.autoReviewDesks)) return []
+    const asked = await this.candidates(GITHUB_SOURCE_ID, true)
+    return autoReviewPicks(asked, projects, this.d.service.getState().desks, await this.d.store.tracked(AUTO_REVIEW_ID))
+  }
+
+  markAutoStarted(prId: string): Promise<void> {
+    return this.d.store.markTracked(AUTO_REVIEW_ID, prId)
   }
 
   skip(sourceId: string, candidateId: string): Promise<void> {

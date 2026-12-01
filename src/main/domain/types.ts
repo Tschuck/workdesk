@@ -113,6 +113,8 @@ export interface WorkDesk {
   presence: Presence
   /** postponed until then (ms since the epoch): listed apart, comes back by itself, and at once on a new Signal */
   postponedUntil?: number
+  /** when it was postponed (ms since the epoch): only a Signal after that brings it back */
+  postponedAt?: number
   /** put away for later: parked and listed under Archive until moved back to Working; a Signal does not bring it back */
   archived?: true
   /** the list of tabs is in runs per branch (a setting of the WorkDesk, off by default) */

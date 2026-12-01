@@ -1,6 +1,8 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { describePartition, partitionFor, partitionForUrl, isSitePartition, resolvePartition, sessionsFor, SITE_PARTITION, type BrowserSession, type BrowserSessionsConfig } from '../main/domain/browser-sessions'
 import { normalizeUrl } from '../main/domain/url'
+import { isPrivateHost } from '../main/domain/private-host'
+import type { CertificateInfo } from '../main/certificates'
 import { getSearchEngine } from './search-engine'
 import { BookmarkControls, BookmarkStart } from './Bookmarks'
 import { SplitPicker } from './SplitPicker'
@@ -345,7 +347,7 @@ function Page({ url, paneId, rememberKey, onLocation, config, initialPartition, 
         <button type="button" onClick={goBack}>←</button>
         <button type="button" onClick={() => view.current?.goForward()}>→</button>
         <button type="button" onClick={() => view.current?.reload()}>↻</button>
-        <SecurityInfo url={current} failure={failure} />
+        <SecurityInfo url={current} failure={failure} onUntrusted={() => view.current?.reload()} />
         {(() => {
           // which session the page is in; with a domain of several sessions a click lists them, one click opens the page in it
           const info = describePartition(config, target.partition)
@@ -486,7 +488,10 @@ function Page({ url, paneId, rememberKey, onLocation, config, initialPartition, 
               : 'The server did not answer, or the address is wrong.'}{' '}
             <code>{failure.description}</code>
           </p>
-          <button className="primary" onClick={() => view.current?.reload()}>Try again</button>
+          <div className="load-failure-actions">
+            <button className="primary" onClick={() => view.current?.reload()}>Try again</button>
+            {isCertificateError(failure) && onOwnNetwork(failure.url) && <TrustButton url={failure.url} onTrusted={() => view.current?.reload()} />}
+          </div>
         </div>
       )}
       <webview
@@ -519,5 +524,38 @@ function BlockedPage({ url, rule, onBack, onPass }: { url: string; rule: string;
         <button disabled={left > 0} onClick={onPass}>{left > 0 ? `Open this page (${left})` : 'Open this page for 10 minutes'}</button>
       </div>
     </div>
+  )
+}
+
+const onOwnNetwork = (url: string): boolean => {
+  try {
+    return isPrivateHost(new URL(url).hostname)
+  } catch {
+    return false
+  }
+}
+
+/**
+ * A router or NAS on your own network often has a certificate it made itself: trust that one certificate for that address and load the
+ * page. Shown only for such an address; the certificate's fingerprint is shown first, a different one later is refused again.
+ */
+function TrustButton({ url, onTrusted }: { url: string; onTrusted: () => void }) {
+  const [cert, setCert] = useState<CertificateInfo>()
+  const [error, setError] = useState<string>()
+  useEffect(() => void window.workdesk.certificateInfo(url).then(setCert, () => undefined), [url])
+  if (!cert) return null
+  return (
+    <>
+      <button
+        title={`Trust this certificate for ${cert.hostname} from now on, although the browser refuses it. Issued by ${cert.issuer}; SHA-256 ${cert.fingerprint}`}
+        onClick={() => void window.workdesk.certificateTrust(url).then(onTrusted, (e: Error) => setError(e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')))}
+      >
+        Trust this certificate and open
+      </button>
+      <p className="hint">
+        {cert.hostname} is on your own network. Only trust it if this is your device (issued by {cert.issuer}, SHA-256 <code>{cert.fingerprint.slice(0, 23)}…</code>).
+      </p>
+      {error && <p className="error">{error}</p>}
+    </>
   )
 }

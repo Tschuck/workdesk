@@ -1,15 +1,14 @@
 import { useEffect, useState } from 'react'
 import { blockLevelOf, siteBlockLevelOf, siteOf, withSiteBlocking, type BlockLevel } from '../main/domain/browser-sessions'
-import { askableOrigin, PERMISSION_LABEL, type Grant, type PagePermission } from '../main/domain/page-origin'
+import { askableOrigin, PAGE_PERMISSIONS, PERMISSION_LABEL, type Grant, type PagePermission } from '../main/domain/page-origin'
 import { setBrowserSessions, useBrowserSessions } from './browser-sessions'
 import { IconButton } from './Icons'
 
-const ALL: PagePermission[] = ['camera', 'microphone', 'screen']
-const NAME: Record<PagePermission, string> = { camera: 'Camera', microphone: 'Microphone', screen: 'Screen sharing' }
+const NAME: Record<PagePermission, string> = { camera: 'Camera', microphone: 'Microphone', screen: 'Screen sharing', apps: 'Open apps' }
 const LEVEL: Record<BlockLevel, string> = { off: 'No blocking', trackers: 'Block trackers', ads: 'Block trackers and ads' }
 
 /**
- * What the open page may use, set from its address bar: the camera, the microphone and screen sharing, and its tracker
+ * What the open page may use, set from its address bar: the camera, the microphone, screen sharing and opening apps, and its tracker
  * and ad blocking (instead of the one of all pages), per site. A new blocking level reloads the page (`onBlocking`).
  */
 export function SiteSettings({ url, onBlocking }: { url: string; onBlocking?: () => void }) {
@@ -33,14 +32,14 @@ export function SiteSettings({ url, onBlocking }: { url: string; onBlocking?: ()
 
   return (
     <span className="site-settings">
-      <IconButton icon="sliders" title="Site settings: camera, microphone, screen sharing and blocking for this site" onClick={() => setOpen((o) => !o)} />
+      <IconButton icon="sliders" title="Site settings: camera, microphone, screen sharing, opening apps and blocking for this site" onClick={() => setOpen((o) => !o)} />
       {open && (
         <>
           <div className="site-backdrop" onClick={() => setOpen(false)} />
           <div className="site-popover" role="dialog" aria-label="Site settings">
             <strong>{new URL(origin).host}</strong>
             <ul>
-              {ALL.map((p) => (
+              {PAGE_PERMISSIONS.map((p) => (
                 <li key={p}>
                   <span>{NAME[p]}</span>
                   <span className={'chip small' + (allowed(p) ? ' on' : '')}>{allowed(p) ? 'allowed' : 'asks'}</span>

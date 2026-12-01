@@ -4,7 +4,8 @@ import { useState, type ReactNode } from 'react'
 export const PANEL_SIZES = {
   nav: { cssVar: '--nav-width', key: 'workdesk.navWidth' },
   tabs: { cssVar: '--tabs-width', key: 'workdesk.tabsWidth' },
-  files: { cssVar: '--files-width', key: 'workdesk.filesWidth' }
+  files: { cssVar: '--files-width', key: 'workdesk.filesWidth' },
+  reviewSession: { cssVar: '--review-session-width', key: 'workdesk.reviewSessionWidth' }
 } as const
 
 function applySaved(): void {

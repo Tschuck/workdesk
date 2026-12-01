@@ -1,11 +1,12 @@
 import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { isAddress, moveEngine, normalizeUrl, orderEngines } from '../domain/url'
 import { cycleTab, singleBrowserFavicon, DEFAULT_BROWSER_URL, findPane, newBrowserPane, setBrowserLocation, addTab, closeTab, type PaneTab, defaultLayout, newTerminalPane, paneIds, removePane, splitPane, tabPaneIds, movePane, mergeTab, duplicateTab, movePaneBeside, newFilePane, setFileLocation, singleFilePath, fullTabName, paneSummaries, togglePin, pinnedTabs, closeTab as closeTabOp, moveTab, setTabGroup, moveTabToGroup, moveGroup } from '../domain/layout'
-import { LayoutService } from './layout-service'
+import { deskStateFile, LayoutService } from './layout-service'
 import { TerminalManager, type Pty } from './manager'
 import type { Tmux } from './tmux'
 import { createTmux, realTmux } from './tmux'
@@ -48,6 +49,15 @@ describe('layout tree', () => {
     const again = await svc.addTab('d', 'browser', 'https://github.com/o/r/pull/1')
     expect(again.tabs.filter((t) => t.kind === 'panes' && t.layout.type === 'pane' && t.layout.kind === 'browser')).toHaveLength(1)
     expect(again.activeTabId).toBe(first.activeTabId)
+    await rm(root, { recursive: true, force: true })
+  })
+
+  it('keeps the saved layout readable when saves of different length run at once', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'workdesk-saves-'))
+    const svc = new LayoutService(root, new TerminalManager(new FakeTmux(), () => new FakePty(), () => {}))
+    await svc.get('d')
+    await Promise.all([svc.addTab('d', 'browser', 'https://github.com/o/r/pull/1' + '1'.repeat(300)), svc.renameTab('d', (await svc.get('d')).tabs.find((t) => t.kind === 'panes')!.id, 'x')])
+    expect(() => JSON.parse(readFileSync(deskStateFile(root, 'd'), 'utf8'))).not.toThrow()
     await rm(root, { recursive: true, force: true })
   })
 
@@ -103,6 +113,7 @@ class FakeTmux implements Tmux {
   envs: (Record<string, string> | undefined)[] = []
   async ensureWindow(s: string, w: string, _cwd?: string, _command?: string, env?: Record<string, string>) { this.windows.add(`${s}:${w}`); this.envs.push(env) }
   async killWindow(s: string, w: string) { this.windows.delete(`${s}:${w}`) }
+  async moveWindow(from: string, w: string, to: string) { return this.windows.delete(`${from}:${w}`) && !!this.windows.add(`${to}:${w}`) }
   async killSession() {}
   async panePids() { return [] as number[] }
   attachArgs(view: string) { return ['attach-session', '-t', view] }
@@ -124,6 +135,33 @@ class FakePty implements Pty {
 }
 
 describe('TerminalManager', () => {
+  it('moves a Tab with its terminals to another WorkDesk, and the view it left does not end the new one', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'workdesk-move-'))
+    const tmux = new FakeTmux()
+    const ptys: FakePty[] = []
+    const m = new TerminalManager(tmux, () => (ptys.push(new FakePty()), ptys[ptys.length - 1]), () => {})
+    const svc = new LayoutService(root, m)
+    await svc.get('b')
+    const l = await svc.addTab('a')
+    const tab = l.activeTabId
+    const [pane] = tabPaneIds(l, tab)
+    await m.attach('a', pane, '/x', 80, 24)
+    const r = await svc.moveTabToDesk('a', tab, 'b')
+    expect(r.moved).toEqual([pane])
+    expect(r.layout.tabs.some((t) => t.id === tab)).toBe(false)
+    expect((await svc.get('b')).activeTabId).toBe(tab)
+    expect([...tmux.windows]).toEqual([`workdesk-b:${pane}`])
+    expect(ptys[0].killed).toBe(true)
+    // the new WorkDesk shows it before the old one has let go of its view
+    await m.attach('b', pane, '/x', 80, 24)
+    m.release(pane)
+    expect(m.isAttached(pane)).toBe(true)
+    m.release(pane)
+    expect(m.isAttached(pane)).toBe(false)
+    await expect(svc.moveTabToDesk('b', tab, 'b')).rejects.toThrow(/another WorkDesk/)
+    await rm(root, { recursive: true, force: true })
+  })
+
   it('gives a new window the environment of its WorkDesk (its Claude Account), and an existing one nothing', async () => {
     const tmux = new FakeTmux()
     const m = new TerminalManager(tmux, () => new FakePty(), () => {}, () => {}, () => {}, async () => undefined, undefined, (d): Record<string, string> => (d === 'd1' ? { CLAUDE_CONFIG_DIR: '/work' } : {}))
@@ -288,6 +326,26 @@ describe.skipIf(!hasTmux)('real tmux', () => {
       expect(sessions).toContain('v2')
       expect(sessions).not.toContain('v1')
       expect(sh('list-windows', '-t', '=v2', '-F', '#{window_name}')).toBe('p2')
+    } finally {
+      try { sh('kill-server') } catch { /* already gone */ }
+    }
+  })
+
+  it('moves a window with what runs in it into another session, also one that is not there yet', async () => {
+    const socket = `workdesk-test-move-${process.pid}`
+    const tmux = createTmux(socket)
+    const sh = (...a: string[]) => execFileSync('tmux', ['-L', socket, ...a]).toString().trim()
+    try {
+      await tmux.ensureWindow('wd-a', 'p1', tmpdir(), 'sleep 600')
+      await tmux.ensureWindow('wd-a', 'p2', tmpdir())
+      const pid = sh('display-message', '-p', '-t', 'wd-a:=p1', '#{pane_pid}')
+      expect(await tmux.moveWindow('wd-a', 'p1', 'wd-b')).toBe(true)
+      expect(sh('list-windows', '-t', '=wd-b', '-F', '#{window_name}')).toBe('p1')
+      expect(sh('display-message', '-p', '-t', 'wd-b:=p1', '#{pane_pid}')).toBe(pid)
+      expect(await tmux.hasWindow('wd-a', 'p1')).toBe(false)
+      expect(await tmux.moveWindow('wd-a', 'p2', 'wd-b')).toBe(true)
+      expect(sh('list-windows', '-t', '=wd-b', '-F', '#{window_name}').split('\n').sort()).toEqual(['p1', 'p2'])
+      expect(await tmux.moveWindow('wd-a', 'p9', 'wd-b')).toBe(false)
     } finally {
       try { sh('kill-server') } catch { /* already gone */ }
     }

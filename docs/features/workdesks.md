@@ -19,7 +19,7 @@ Every WorkDesk has a name (the Todo's or the pull request's name is suggested). 
 | Nothing | *+ Add* in the *Working* section | An empty WorkDesk: no Todos, no branches. Branches can be added later. |
 | Todos | *Add to today*, then *Start* (or *Start together…* for several) | A WorkDesk with those Todos in its checklist. |
 | A pull request | *Start review* on the Dashboard or the *Pull Requests* tab | A WorkDesk with the pull request as a work item; the branch is checked out or not, your choice. |
-| A Notion ticket | *Start WorkDesk* in the ticket's details | You pick the Projects; each gets a branch named after the ticket key. |
+| A Notion ticket | *Start WorkDesk* in the ticket's details | You pick the Projects; each gets the branch `feature/<key>-<what-it-is-about>` (`feature/OITA-1234-x5c-context`), made from the ticket key and title and editable before the start. A name with only the key is refused. |
 | Branches | *From branches*: pick one or several, also across Projects | Branches that sit on top of each other become a [stack](./branches.md). |
 
 **Add to today** makes a *planned* WorkDesk first: dimmed, with nothing running and nothing checked out. Planning asks GitHub nothing, so it is instant. **Start** opens it.
@@ -57,10 +57,10 @@ From top to bottom:
 |---|---|
 | **Working** | WorkDesks in use, in your own order. A red number is an open Signal. |
 | **Waiting** | WorkDesks that wait for somebody else (Stage *Reviewed, waiting* or *Waiting*) and need nothing from you. |
-| **Pull requests** | WorkDesks for pull requests of colleagues (one to review, none of yours), running or waiting alike, so they do not crowd your own work. Each shows who opened its pull requests next to its Stage (taken when the pull request is connected; older ones get it on the next check of the pull requests). The title opens *PRs in WorkDesks*: every pull request of a WorkDesk in a list, its GitHub page beside it, *Group by* WorkDesk or Stage (To review, Re-review, Reviewed, waiting, …) and *Order by* name, oldest, newest or author, *Hide postponed* and *Hide mine* to leave out postponed WorkDesks and those with a pull request of yours (all remembered), and on top park, postpone (or bring back) and *WorkDesk →* for the WorkDesk of the one picked. |
+| **Pull requests, by status** | WorkDesks for pull requests of colleagues (one to review, none of yours), running or waiting alike, so they do not crowd your own work. They are in one section per status, each folded on its own (remembered): *Re-review requested* and *Review requested* (yellow, they need you), *Changes requested, waiting*, *Commented, waiting*, *Approved, waiting* (your latest verdict on its open pull requests: changes on any of them, approved on all, else commented), *Merged or closed*, and *Other* (a Stage set by hand outside the review ones). `⌘1`…`⌘9` count them in this order. Each shows who opened its pull requests next to its Stage (taken when the pull request is connected; older ones get it on the next check of the pull requests). The title opens *PRs in WorkDesks*: every pull request of a WorkDesk in a list, its GitHub page beside it, *Group by* WorkDesk or Stage (To review, Re-review, Reviewed, waiting, …) and *Order by* name, oldest, newest or author, *Hide postponed* and *Hide mine* to leave out postponed WorkDesks and those with a pull request of yours (all remembered), and on top park, postpone (or bring back) and *WorkDesk →* for the WorkDesk of the one picked. |
 | **Can be cleared** | Everything they were about is done: pull requests merged or closed, Todos resolved. |
 | **Planned** | Not started yet. |
-| **Postponed** | Set aside until a time you chose. |
+| **Postponed** | Set aside until a time you chose. *Postpone all…* puts all of them aside again until one new time, *Bring all back* ends it for all; right-click one for *Postpone again…* or *Bring back now*. |
 | **Archive** | Put away for later use (right-click → *Archive*; back with *Move to Working*). Archiving parks it. Starts folded. A Signal does not bring it back: it only shows its red number. |
 
 Rules worth knowing:
@@ -69,7 +69,7 @@ Rules worth knowing:
 - **A running WorkDesk with a Signal does not move.** The red number says it needs you. A parked one with a Signal goes on top of its section.
 - **A Signal brings a waiting WorkDesk back to Working:** new review comments, finished checks, a re-review request. So does a Stage that no longer waits.
 - **Parked WorkDesks are watched too.** The background round (every five minutes) still reads their pull requests, so an approval or a new comment raises a Signal and a notification. A merged or closed pull request makes a review *Done*.
-- **Postpone:** right-click → *Postpone…* (1, 2, 4 or 6 hours, tomorrow 06:00, or a number of hours). It returns by itself when the time has come, or at once when a Signal needs you. *Bring back now* ends it early.
+- **Postpone:** right-click → *Postpone…* (1, 2, 4 or 6 hours, tomorrow 06:00, or a number of hours). It returns by itself when the time has come, or at once when a new Signal arrives (one that was already open when you postponed it does not count). *Bring back now* ends it early. A WorkDesk that still runs (its terminals or editor are open) is then asked about: *Park* (the default, Enter) shuts them down as well, *Keep running* only postpones it; *Postpone all…* asks the same about the running ones among them.
 - **Park all** and **Reactivate all** are in each section and reach only the WorkDesks listed there, and only those of the Profile in view.
 - `⌘1…⌘9` number the WorkDesks in the order of the sections.
 
@@ -83,9 +83,9 @@ The *Queue* tab lists, under each WorkDesk that has something for you, one entry
 
 - **each Claude session** of it, with its tab: *waiting for you* (with the question), *finished* (with its closing message, until you read its Signal), or *working* (with how long, dimmed: you wait for it). Idle ones are left out.
 - **its other open Signals** (review comments, finished checks, …),
-- **its next open Todo**.
+- **its desk checklist**: the ticked Todos (struck through, with a green tick), the next open one (the entry Done and Later act on), then the open ones after it (dimmed). Only Todos ticked **today** are shown (a WorkDesk goes on over days); the header counts them (*✓ 3 today*). Ticking one moves the next up, and the Queue scrolls to keep it in view.
 
-Sessions that ask come first, then the finished ones and the Signals, then the Todo, the working sessions last. WorkDesks are in the order of the sections; those where only a Claude works go to the end (*Claude works*). Archived, postponed and clearable WorkDesks are left out, and WorkDesks with nothing in them.
+Sessions that ask come first, then the finished ones and the Signals, then the working sessions, then the checklist. WorkDesks are in the order of the sections; those where only a Claude works go to the end (*Claude works*). Archived, postponed and clearable WorkDesks are left out, and WorkDesks with nothing in them. A WorkDesk with nothing left but Todos ticked today stays at the very end (*all done*), so you see the progress.
 
 - A click opens the WorkDesk; on a Claude session, its tab.
 - **Done, next** (✓ on the entry, or `⌘⇧Enter` in the WorkDesk on screen) ticks the Todo, or reads the Signal of the entry, and opens the next entry that needs you, in the same WorkDesk or the next one. The keys act on the entry the Queue opened, else on the first one of the WorkDesk that needs you.
@@ -93,6 +93,15 @@ Sessions that ask come first, then the finished ones and the Signals, then the T
 - Away from a WorkDesk of the Queue the two keys only open the first entry.
 - Right-click a Signal or a Claude session with a message for **Keep as Todo**: the text becomes the first Todo of the WorkDesk and the Signal is read.
 - The sessions are read every few seconds while the Queue is shown. They come from the Claude hooks: an Account without hooks shows none, and after a restart a session shows only once it does something. After you answer a permission question, a session stays *waiting for you* until Claude stops or gets a new prompt.
+
+## Two WorkDesks side by side
+
+The icon with two halves at the top of the left panel (or *Show two WorkDesks side by side* in `⌘P`) splits the WorkDesk area in two. The WorkDesk on screen goes to the left half; a second panel on the right, with its own **WorkDesks | Queue** tabs, opens WorkDesks on the right half. The setting and the tab of the right panel are kept on this machine; which WorkDesk is on which half is not.
+
+- The half the keys act on has a yellow line on top. All keys (`⌘W`, `⌘T`, `Ctrl+Tab`, `⌘P`, `⌘⇧Enter`, …) act on it, and `⌘1…9` opens on it.
+- Clicking or typing into the other half makes it the one the keys act on. That counts as opening it: its Signals are read the same way as when you open it from the left panel. A WorkDesk that is only shown on the other half keeps its Signals.
+- `⌘` + arrows move between the Panes of both halves.
+- Opening the WorkDesk of one half in the other panel swaps the two.
 
 ## Combine WorkDesks
 

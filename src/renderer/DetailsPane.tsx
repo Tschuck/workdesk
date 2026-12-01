@@ -5,6 +5,7 @@ import type { WorkDesk } from '../main/domain/types'
 import { itemOfDesk, todoItem } from '../main/domain/work-items'
 import type { DeskPrs } from '../main/sources/desk-prs'
 import { unfinishedReason } from '../main/domain/finished'
+import { isPostponed, untilLabel } from '../main/domain/postpone'
 import { AddItemModal } from './AddItemModal'
 import { BranchDetail } from './BranchDetail'
 import { DeskBranches } from './DeskBranches'
@@ -13,6 +14,7 @@ import { DeskSettings } from './DeskSettings'
 import { DeskTodos } from './DeskTodos'
 import { DeskNote } from './DeskNote'
 import { IconButton, ReloadButton } from './Icons'
+import { PostponeDialog } from './PostponeDialog'
 import { PrChipsFor, usePrStates } from './PrStates'
 import { PageRefsPanel } from './PageRefs'
 import { Spinner } from './Spinner'
@@ -42,6 +44,7 @@ export function DetailsPane({ desk, state, run, onClear, onCombine, prs, onRefre
   const reviewId = (r: (typeof reviews)[number]) => `${r.owner}/${r.repo}#${r.number}`
   const api = window.workdesk
   const [settings, setSettings] = useState(false)
+  const [postponing, setPostponing] = useState(false)
   // the .env files of the whole WorkDesk
   const [envBusy, setEnvBusy] = useState<'store' | 'link'>()
   const [envMsg, setEnvMsg] = useState<string>()
@@ -164,6 +167,11 @@ export function DetailsPane({ desk, state, run, onClear, onCombine, prs, onRefre
         ) : (
           <IconButton icon="pause" title="Park: shut down its terminals (and what runs in them) and its editor window to free memory; tabs, notes, branches and Claude sessions are kept" onClick={() => void run(() => api.parkDesk(desk.id))} />
         )}
+        {isPostponed(desk) ? (
+          <IconButton icon="clock" title={`Postponed until ${untilLabel(desk.postponedUntil!)}: bring it back now`} onClick={() => void run(() => api.postponeDesk(desk.id, null))} />
+        ) : (
+          <IconButton icon="clock" title="Postpone: out of the way until a time you pick, and back at once on a new Signal" onClick={() => setPostponing(true)} />
+        )}
         <IconButton icon="trash" danger title="Clear WorkDesk: end it for good. Notes and Claude sessions are archived, its folders are removed; Branches and Todos are kept. You are asked for approval first" onClick={onClear} />
         {!planned && <ReloadButton title="Reload the pull requests of its branches and the state of its work items" busy={reloading} onClick={() => void reload()} />}
         <IconButton icon="combine" title="Combine with another WorkDesk: take it into this one (its branch folders, pull requests, Todos, pages and note) and clear it" onClick={onCombine} />
@@ -277,6 +285,20 @@ export function DetailsPane({ desk, state, run, onClear, onCombine, prs, onRefre
       </div>
 
       {settings && <DeskSettings desk={desk} run={run} onClose={() => setSettings(false)} />}
+      {postponing && (
+        <PostponeDialog
+          name={desk.name}
+          running={!planned && !parked ? 1 : 0}
+          onCancel={() => setPostponing(false)}
+          onPick={(until, park) => {
+            setPostponing(false)
+            void (async () => {
+              await run(() => api.postponeDesk(desk.id, until))
+              if (park) await run(() => api.parkDesk(desk.id))
+            })()
+          }}
+        />
+      )}
       {adding && <AddItemModal desk={desk} state={state} run={run} onClose={() => setAdding(false)} />}
     </div>
   )

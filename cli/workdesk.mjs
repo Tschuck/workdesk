@@ -12,8 +12,8 @@ const done = () => process.exit(0)
 const [command, event] = process.argv.slice(2)
 const socketPath = process.env.WORKDESK_SOCKET || join(homedir(), 'Library', 'Application Support', 'WorkDesk', 'hook.sock')
 
-// `workdesk desk|branch|todo|review …`: commands for the running app, answered as JSON (see `workdesk help`)
-const CONTROL = ['desk', 'branch', 'todo', 'review', 'pane']
+// `workdesk desk|branch|todo|pr|review …`: commands for the running app, answered as JSON (see `workdesk help`)
+const CONTROL = ['desk', 'branch', 'todo', 'pr', 'review', 'pane']
 if (CONTROL.includes(command)) {
   const { parseControl, HELP } = await import('./control-args.mjs')
   const parsed = parseControl(process.argv.slice(2))
@@ -26,7 +26,7 @@ if (CONTROL.includes(command)) {
     let data = ''
     socket.setTimeout(120_000, () => (socket.destroy(), resolve({ ok: false, error: 'WorkDesk did not answer' })))
     socket.on('error', () => resolve({ ok: false, error: 'WorkDesk is not running (no socket at ' + socketPath + ')' }))
-    socket.on('connect', () => socket.write(JSON.stringify({ control: parsed.control, cwd: process.cwd(), args: parsed.args }) + '\n'))
+    socket.on('connect', () => socket.write(JSON.stringify({ control: parsed.control, cwd: process.cwd(), tmuxSession: tmuxPane().tmuxSession, args: parsed.args }) + '\n'))
     socket.on('data', (c) => (data += c))
     socket.on('close', () => {
       try {

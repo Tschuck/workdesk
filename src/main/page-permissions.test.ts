@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askableOrigin, mayAsk, PagePermissions, wanted, type Grant, type GrantStore, type PagePermission } from './page-permissions'
+import { askableOrigin, isAppLink, mayAsk, PagePermissions, wanted, type Grant, type GrantStore, type PagePermission } from './page-permissions'
 
 class MemoryStore implements GrantStore {
   saved: Grant[] = []
@@ -13,7 +13,13 @@ describe('what a page asks for', () => {
     expect(wanted('media', ['audio'])).toEqual(['microphone'])
     expect(wanted('media')).toEqual(['camera', 'microphone'])
     expect(wanted('display-capture')).toEqual(['screen'])
+    expect(wanted('openExternal')).toEqual(['apps'])
     expect(wanted('geolocation')).toEqual([])
+  })
+
+  it('only opens links of apps, not ones of the browser or the files', () => {
+    for (const ok of ['slack://T123/magic-login/abc', 'zoommtg://zoom.us/join', 'mailto:a@b.c', 'vscode://file/x']) expect(isAppLink(ok)).toBe(true)
+    for (const bad of ['https://x.com', 'http://x', 'file:///etc/passwd', 'javascript:alert(1)', 'data:text/html,x', 'blob:x', 'nope', '']) expect(isAppLink(bad)).toBe(false)
   })
 
   it('only asks about secure pages and local development', () => {

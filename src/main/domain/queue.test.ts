@@ -16,6 +16,15 @@ describe('the Queue', () => {
     expect(keys(queue(desks, todos, 0))).toEqual([['t:a1'], ['t:b2']])
   })
 
+  it('shows the Todos ticked today (not older ones) and keeps a WorkDesk with nothing left but those, at the end', () => {
+    const now = new Date('2026-11-26T15:00:00').getTime()
+    const desks = [desk('done', 0, { todoIds: ['d1', 'd0'] }), desk('b', 1, { todoIds: ['b0', 'b1', 'b2'] }), desk('old', 2, { todoIds: ['o1'] })]
+    const todos = [{ ...todo('d1', 'done', true), resolvedAt: now - 3600_000 }, { ...todo('d0', 'done', true), resolvedAt: now - 2 * 86_400_000 }, { ...todo('b0', 'b', true), resolvedAt: now - 86_400_000 }, { ...todo('b1', 'b', true), resolvedAt: now - 60_000 }, todo('b2', 'b'), { ...todo('o1', 'old', true), resolvedAt: now - 86_400_000 }]
+    const groups = queue(desks, todos, now)
+    expect(groups.map((g) => [g.desk.id, g.checklist.map((t) => t.id), g.doneToday, g.done])).toEqual([['b', ['b1', 'b2'], 1, false], ['done', ['d1'], 1, true]])
+    expect(nextEntry(groups, 'b', 't:b2')).toBeUndefined()
+  })
+
   it('has one entry per Claude session, with its Signal, before the other Signals and the next step; working ones last', () => {
     const d = desk('a', 0, { todoIds: ['a1'], signals: [signal('ask', 5, 'p2'), signal('news', 6)] })
     const sessions = [session('a', 'p1', 'working'), session('a', 'p2', 'waiting'), session('a', 'p3', 'idle'), session('b', 'p9', 'waiting')]

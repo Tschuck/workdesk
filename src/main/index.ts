@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { CertificateLog } from './certificates'
+import { CertificateLog, fingerprintHex, TrustedCertificates } from './certificates'
 import { listCodeThemes, loadCodeTheme, readEditorFont } from './vscode-themes'
 import { HistoryService } from './history'
 import { deskDir } from './projects/layout'
@@ -22,14 +22,14 @@ import { ClearService } from './clear-service'
 import { ParkAll } from './park-all'
 import { checkTools } from './tools'
 import { withToolPaths } from './env'
-import { BranchesService } from './branches-service'
+import { BranchesService, type StartItemsRequest } from './branches-service'
 import { BrowserSessionsService } from './browser-sessions-service'
 import { AdBlocker } from './ad-blocker'
 import { pageMenu } from './domain/page-menu'
 import { markdownLink } from './domain/page-refs'
 import { isSignInPopup } from './domain/popup'
 import { NO_SESSIONS, partitionFor, partitionsFor, isKnownPartition, isPinnedSession } from './domain/browser-sessions'
-import { FileGrantStore, mayAsk, PagePermissions, PERMISSION_LABEL, wanted, type PagePermission } from './page-permissions'
+import { FileGrantStore, isAppLink, mayAsk, PagePermissions, PERMISSION_LABEL, wanted, type PagePermission } from './page-permissions'
 import { ExtensionsService } from './extensions-service'
 import { BookmarksService } from './bookmarks-service'
 import { cacheFavicon } from './favicon'
@@ -51,6 +51,7 @@ import { migrateLegacySecrets, profileSecrets, viewSecrets } from './profile-sec
 import { ProviderRegistry } from './sources/providers/registry'
 import type { ProviderKind } from './sources/provider'
 import { GithubApi } from './sources/github/api'
+import { ReviewThreadsService } from './review-threads'
 import { RemoteCache } from './remote-cache'
 import { githubSource } from './sources/github/source'
 import { GITHUB_TOKEN_KEY, resolveTransport } from './sources/github/transport'
@@ -63,7 +64,7 @@ import { createClaudeAuth } from './claude/auth'
 import { findClaudeBinary } from './claude/usage'
 import { AccountsService } from './claude/accounts'
 import { accountEnv, resolveAccount } from './domain/claude-accounts'
-import { buildOverview } from './domain/claude-overview'
+import { activityKey, buildOverview } from './domain/claude-overview'
 import { createScreen } from './terminal/tmux-screen'
 import { paneInfo } from './terminal/pane-info'
 import { createTmuxAdmin, runningIn, summarize } from './terminal/tmux-admin'
@@ -116,6 +117,8 @@ interface Wiring {
   sources: SourcesService
   prs: PrsService
   deskPrs: DeskPrsService
+  /** the GitHub login of a Profile */
+  github: (profileId?: string) => Promise<{ api: GithubApi; me: string }>
   prWatch: PrWatch
   notion: NotionService
   notionAuth: NotionAuth
@@ -163,7 +166,10 @@ const githubSessions = new Map<string, { at: number; value: { api: GithubApi; me
 /** the credentials of the Profile in view (the pages' Settings read and write these) */
 let viewKeychain: SecretStore = keychain
 
-function registerIpc({ orchestrator, settings, remote, browserSessions, pagePermissions, extensions, bookmarks, service, layouts, files, terminals, editor, shutDown, clearing, parkAll, accounts, focus, claude, sources, prs, deskPrs, prWatch, notion, notionAuth, registry, projects, branches, providers, profiles, profilesManager, hookServer }: Wiring): void {
+/** set by registerIpc: start a review WorkDesk for each new review request of the Projects that have it on (part of the background round) */
+let autoStartReviews: () => Promise<void> = async () => undefined
+
+function registerIpc({ orchestrator, settings, remote, browserSessions, pagePermissions, extensions, bookmarks, service, layouts, files, terminals, editor, shutDown, clearing, parkAll, accounts, focus, claude, sources, prs, deskPrs, github, prWatch, notion, notionAuth, registry, projects, branches, providers, profiles, profilesManager, hookServer }: Wiring): void {
   const sampler = new PerformanceSampler(() => service.state().desks, undefined, undefined, appParts)
   ipcMain.handle(IPC.getState, () => service.state())
   ipcMain.handle(IPC.addTodo, (_e, input) => service.addTodo(input))
@@ -313,6 +319,25 @@ function registerIpc({ orchestrator, settings, remote, browserSessions, pagePerm
   // the left panel lists the pinned Tabs of every WorkDesk: told whenever one changes
   layouts.onPinsChanged = () => void pinnedNow().then((pins) => BrowserWindow.getAllWindows().forEach((w) => w.webContents.send(IPC.pinnedTabsChanged, pins)))
   ipcMain.handle(IPC.duplicateTab, (_e, d: string, t: string) => layouts.duplicateTab(String(d), String(t)))
+  // a Tab goes to another WorkDesk with its terminals running, Claude included: its session and what it was doing go along
+  ipcMain.handle(IPC.moveTabToDesk, async (_e, d: string, t: string, target: string) => {
+    const desks = service.getState().desks
+    const from = desks.find((x) => x.id === String(d))
+    const to = desks.find((x) => x.id === String(target))
+    if (!from || !to) throw new Error('That WorkDesk is gone')
+    const running = (x: typeof from) => x.presence !== 'parked' && x.presence !== 'planned'
+    const terminals = tabPaneIds(await layouts.get(from.id), String(t))
+    if (running(from) && !running(to) && terminals.length > 0) throw new Error(`Start “${to.name}” first: its terminals are not running, so this tab's cannot move there`)
+    const { layout, panes } = await layouts.moveTabToDesk(from.id, String(t), to.id)
+    await service.claudeSessions.move(from.id, to.id, panes)
+    for (const paneId of panes) {
+      const act = service.claudeActivity.get(activityKey(from.id, paneId))
+      service.claudeActivity.delete(activityKey(from.id, paneId))
+      if (act) service.claudeActivity.set(activityKey(to.id, paneId), act)
+    }
+    for (const w of BrowserWindow.getAllWindows()) w.webContents.send(IPC.layoutChanged, to.id)
+    return layout
+  })
   ipcMain.handle(IPC.movePaneBeside, (_e, d: string, from: string, p: string, to: string, target: string, dir: 'horizontal' | 'vertical', before: boolean) => layouts.movePaneBeside(String(d), String(from), String(p), String(to), String(target), dir === 'vertical' ? 'vertical' : 'horizontal', !!before))
   ipcMain.handle(IPC.mergeTab, (_e, d: string, from: string, to: string, p: string, dir: 'horizontal' | 'vertical', before: boolean) => layouts.mergeTab(String(d), String(from), String(to), String(p), dir === 'vertical' ? 'vertical' : 'horizontal', !!before))
   ipcMain.handle(IPC.movePane, (_e, d, t, p, to) => layouts.movePane(d, t, p, typeof to === 'string' ? to : undefined))
@@ -332,6 +357,10 @@ function registerIpc({ orchestrator, settings, remote, browserSessions, pagePerm
   ipcMain.handle(IPC.prsRemoveRepo, (_e, r) => prs.removeRepo(r))
   ipcMain.handle(IPC.prsSkip, (_e, id, on) => prs.skip(id, on))
   ipcMain.handle(IPC.recentEvents, (_e, limit?: number) => service.recentEvents(typeof limit === 'number' ? limit : 8))
+  ipcMain.handle(IPC.dayEvents, (_e, day: unknown) => {
+    if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error('A day is YYYY-MM-DD')
+    return service.dayEvents(day)
+  })
   ipcMain.handle(IPC.deskEvents, (_e, id: string, limit?: number) => service.deskEvents(id, typeof limit === 'number' ? limit : 20))
   ipcMain.handle(IPC.writeClipboard, (_e, text: unknown) => {
     if (typeof text === 'string' && text.length > 0) clipboard.writeText(text.slice(0, 10_000_000))
@@ -360,6 +389,16 @@ function registerIpc({ orchestrator, settings, remote, browserSessions, pagePerm
   ipcMain.handle(IPC.historySet, async (_e, on: boolean) => (await settings.setHistory(!!on), historyState()))
   ipcMain.handle(IPC.historyClear, async () => (await history.clear(), historyState()))
   ipcMain.handle(IPC.certificateInfo, (_e, url: string) => certificates.forUrl(String(url)))
+  // the connections are closed, so the next load checks the certificate again (a refused one is not taken from an open connection)
+  const recheck = () => Promise.all([...pageSessions].map((s) => s.closeAllConnections()))
+  ipcMain.handle(IPC.certificateTrust, async (_e, url: string) => {
+    await trustedCertificates?.trust(certificates.forUrl(String(url)))
+    await recheck()
+  })
+  ipcMain.handle(IPC.certificateUntrust, async (_e, host: string) => {
+    await trustedCertificates?.untrust(String(host))
+    await recheck()
+  })
   ipcMain.handle(IPC.filesRoots, (_e, d: string) => files.roots(String(d)))
   ipcMain.handle(IPC.filesList, (_e, d: string, r: string) => files.list(String(d), String(r)))
   ipcMain.handle(IPC.filesEmptyFolders, (_e, d: string, r: string) => files.emptyFolders(String(d), String(r)))
@@ -397,6 +436,26 @@ function registerIpc({ orchestrator, settings, remote, browserSessions, pagePerm
   // changes, review and problems of the Branch folders in the File pane (see git-service.ts, review-service.ts, diagnostics-service.ts)
   const changes = new GitService(files)
   const reviews = new ReviewService(files, new FileBaseStore(join(app.getPath('userData'), 'review-bases.json')), new FilePresetStore(join(app.getPath('userData'), 'review-presets.json')))
+  /** a Tab with Claude started in it (in the folder given, else the first Branch folder), recorded in the orchestrator's history */
+  const spawnClaude = async (deskId: string, folder: string | undefined, name: string, prompt: string) => {
+    const desk = service.state().desks.find((x) => x.id === deskId)
+    if (!desk) throw new Error(`Unknown WorkDesk ${deskId}`)
+    // a planned or parked WorkDesk is started first, as `desk open` does
+    if (desk.presence === 'planned' || desk.presence === 'parked') await service.activateDesk(deskId)
+    const cwd = folder ?? desk.branches[0]?.path ?? deskDir(service.root, deskId)
+    const made = await layouts.addWorkerTab(deskId, cwd, name)
+    await terminals.startWindow(deskId, made.paneId, cwd, workerCommand(cwd, prompt))
+    await orchestrator.record({ kind: 'spawn', deskId, deskName: desk.name, tabId: made.tabId, paneId: made.paneId, prompt })
+    return made
+  }
+  const threads = new ReviewThreadsService({
+    desk: (id) => service.state().desks.find((d) => d.id === id),
+    prsOf: (d) => deskPrs.forDesk(d, false),
+    github,
+    reviews,
+    spawn: spawnClaude,
+    hasTab: async (d, t) => (await layouts.get(d)).tabs.some((x) => x.id === t)
+  })
   // `workdesk desk|branch|todo|review …` from a terminal of a WorkDesk (Claude skills use them)
   hookServer.setControl(
     createControl({
@@ -433,17 +492,7 @@ function registerIpc({ orchestrator, settings, remote, browserSessions, pagePerm
         await createTmuxAdmin().sendText(sessionName(deskId), pane.paneId, text, enter)
         return pane
       },
-      spawnClaude: async (deskId, prompt, name) => {
-        const desk = service.state().desks.find((x) => x.id === deskId)
-        if (!desk) throw new Error(`Unknown WorkDesk ${deskId}`)
-        // a planned or parked WorkDesk is started first, as `desk open` does
-        if (desk.presence === 'planned' || desk.presence === 'parked') await service.activateDesk(deskId)
-        const cwd = desk.branches[0]?.path ?? deskDir(service.root, deskId)
-        const made = await layouts.addWorkerTab(deskId, cwd, name ?? 'Claude')
-        await terminals.startWindow(deskId, made.paneId, cwd, workerCommand(cwd, prompt))
-        await orchestrator.record({ kind: 'spawn', deskId, deskName: desk.name, tabId: made.tabId, paneId: made.paneId, prompt })
-        return made
-      },
+      spawnClaude: (deskId, prompt, name) => spawnClaude(deskId, undefined, name ?? 'Claude', prompt),
       clearIssues: (id) => clearing.preflight(id),
       clear: (id) => clearing.clear(id),
       addBranch: (d, p, b, base) => branches.addBranch(d, p, b, base),
@@ -469,6 +518,11 @@ function registerIpc({ orchestrator, settings, remote, browserSessions, pagePerm
   ipcMain.handle(IPC.gitCommit, (_e, d: string, r: string, m: string) => changes.commit(String(d), String(r), String(m)))
   ipcMain.handle(IPC.diagnosticsCheck, (_e, d: string, r: string) => diagnostics.check(String(d), String(r)))
   ipcMain.handle(IPC.reviewState, (_e, d: string, r: string) => reviews.state(String(d), String(r)))
+  ipcMain.handle(IPC.reviewThreads, (_e, d: string, r: string) => threads.threads(String(d), String(r)))
+  ipcMain.handle(IPC.reviewSendComment, (_e, d: string, r: string, i: string) => threads.send(String(d), String(r), String(i)))
+  ipcMain.handle(IPC.reviewReply, (_e, d: string, r: string, t: string, b: string) => threads.reply(String(d), String(r), String(t), String(b)))
+  ipcMain.handle(IPC.reviewEditRemote, (_e, d: string, r: string, c: string, b: string) => threads.edit(String(d), String(r), String(c), String(b)))
+  ipcMain.handle(IPC.reviewCommentSession, (_e, d: string, r: string, i: string) => threads.startSession(String(d), String(r), String(i)))
   ipcMain.handle(IPC.reviewPresets, (_e, d: string) => reviews.presets(String(d)))
   ipcMain.handle(IPC.reviewPresetRemove, (_e, d: string, id: string) => (reviews.removePreset(String(d), String(id)), reviews.presets(String(d))))
   ipcMain.handle(IPC.reviewBranches, (_e, d: string, r: string) => reviews.branches(String(d), String(r)))
@@ -552,6 +606,7 @@ function registerIpc({ orchestrator, settings, remote, browserSessions, pagePerm
   ipcMain.handle(IPC.setEnvSetup, (_e, n, c) => projects.setEnvSetup(n, c))
   ipcMain.handle(IPC.setCheckoutCommands, (_e, n, c) => projects.setCheckoutCommands(n, Array.isArray(c) ? c.filter((x): x is string => typeof x === 'string') : []))
   ipcMain.handle(IPC.setSharedEnv, (_e, n, on) => projects.setSharedEnv(n, on === true))
+  ipcMain.handle(IPC.setAutoReviewDesks, (_e, n, on) => projects.setAutoReviewDesks(n, on === true))
   ipcMain.handle(IPC.envSync, (_e, d, p, b) => projects.syncEnv(d, p, b))
   ipcMain.handle(IPC.envSyncDesk, (_e, d) => projects.syncDeskEnv(d))
   ipcMain.handle(IPC.envLinkDesk, (_e, d, f) => projects.linkDeskEnv(d, f === true))
@@ -624,7 +679,7 @@ function registerIpc({ orchestrator, settings, remote, browserSessions, pagePerm
   ipcMain.handle(IPC.notionStatusTickets, (_e, status: string) => notion.refreshStatus(status))
   ipcMain.handle(IPC.notionClaim, (_e, id: string) => notion.claim(id))
   ipcMain.handle(IPC.notionTicket, (_e, id: string, refresh?: boolean) => notion.ticketDetails(id, refresh === true))
-  ipcMain.handle(IPC.startFromItems, async (_e, req) => {
+  const startItems = async (req: StartItemsRequest) => {
     const before = new Set(service.getState().desks.map((d) => d.id))
     const state = await branches.startFromItems(req)
     const made = state.desks.find((d) => !before.has(d.id))
@@ -632,7 +687,20 @@ function registerIpc({ orchestrator, settings, remote, browserSessions, pagePerm
     if (made && made.presence !== 'planned' && !made.branches.length) (await openItemTabs(made.id), checkoutReviewInBackground(made.id))
     if (made) attachNotionTickets(made.id)
     return state
-  })
+  }
+  ipcMain.handle(IPC.startFromItems, (_e, req) => startItems(req))
+  /** The review requests of the Projects that have it on get a review WorkDesk each, as if started from the Dashboard: the pull request in a tab, its branch checked out in the background. */
+  autoStartReviews = async () => {
+    for (const c of await sources.autoReviewRequests()) {
+      try {
+        const state = await startItems({ name: c.name ?? c.title, todoIds: [], items: [{ kind: 'pr', id: c.id, title: c.name ?? c.title, url: c.url, subtitle: c.subtitle, role: 'review', ...(c.author ? { author: c.author } : {}) }], branches: [], projects: [], checkout: false })
+        await sources.markAutoStarted(c.id)
+        service.onStateChanged(state)
+      } catch (err) {
+        console.error(`starting a review WorkDesk for ${c.id} failed:`, err)
+      }
+    }
+  }
   ipcMain.handle(IPC.listBranches, (_e, refresh: boolean) => branches.listBranches(refresh))
   ipcMain.handle(IPC.createDeskFromBranches, (_e, sel, name, nb) => branches.createFromBranches(sel, name, nb))
   ipcMain.handle(IPC.removeBranchPreflight, (_e, d, p, b) => branches.removalPreflight(d, p, b))
@@ -767,7 +835,7 @@ function registerIpc({ orchestrator, settings, remote, browserSessions, pagePerm
   ipcMain.handle(IPC.editorFocusFolder, (_e, d, f) => editor.focusFolder(d, f))
   ipcMain.handle(IPC.editorClose, (_e, d) => editor.close(d))
   ipcMain.handle(IPC.terminalAttach, (_e, d, p, cwd, c, r, v) => terminals.attach(d, p, cwd, c, r, typeof v === 'string' && v ? v : undefined))
-  ipcMain.on(IPC.terminalDetach, (_e, p) => terminals.detach(p))
+  ipcMain.on(IPC.terminalDetach, (_e, p) => terminals.release(p))
   ipcMain.on(IPC.terminalInput, (_e, p, data) => terminals.write(p, data))
   ipcMain.on(IPC.terminalResize, (_e, p, c, r) => terminals.resize(p, c, r))
 }
@@ -836,9 +904,13 @@ let pagePermissions: PagePermissions | undefined
 /** counts the time per WorkDesk (set when the navigation is registered) */
 let timeTracker: TimeTracker | undefined
 const hardened = new WeakSet<Electron.Session>()
+/** the same sessions, to close their connections when a trusted certificate changes */
+const pageSessions = new Set<Electron.Session>()
 
 /** Meetings need the camera, the microphone and the screen; those are asked per site. Everything else a page may ask for is refused. */
 const certificates = new CertificateLog()
+/** certificates the browser refuses that you trust for an address on your own network (a router, a NAS); loaded when the app is ready */
+let trustedCertificates: TrustedCertificates | undefined
 /** the Chrome extension API of each browser session, which also draws the buttons and popups of the extensions */
 /** the windows made for pages that an extension opened */
 const extensionWindows = new WeakSet<Electron.BaseWindow>()
@@ -876,14 +948,18 @@ let history: HistoryService
 function hardenPageSession(sess: Electron.Session): void {
   if (hardened.has(sess)) return
   hardened.add(sess)
-  // note what certificate each server showed, for the lock in the address bar; -3: the browser's own verdict stands
+  pageSessions.add(sess)
+  // note what certificate each server showed, for the lock in the address bar; -3: the browser's own verdict stands, 0: accepted, for a
+  // certificate you trust on your own network (that exact one; isTrusted refuses any other host)
   sess.setCertificateVerifyProc((request, callback) => {
+    let trusted = false
     try {
-      certificates.record(request as never)
+      trusted = request.verificationResult !== 'net::OK' && !!trustedCertificates?.trusts(request.hostname, fingerprintHex(request.certificate.fingerprint))
+      certificates.record(request as never, trusted)
     } catch {
       // the lock then knows nothing; the page is not affected
     }
-    callback(-3)
+    callback(trusted ? 0 : -3)
   })
   adBlocker?.attach(sess)
   const safe = new Set(['clipboard-sanitized-write', 'fullscreen'])
@@ -891,6 +967,8 @@ function hardenPageSession(sess: Electron.Session): void {
     if (safe.has(permission)) return callback(true)
     const what = wanted(permission, (details as { mediaTypes?: string[] }).mediaTypes)
     if (what.length === 0 || permission === 'display-capture' || !pagePermissions) return callback(false)
+    // a link to an app (the Slack sign-in hands its session to the Slack app with `slack://…`): once allowed, Electron gives it to macOS
+    if (permission === 'openExternal' && !isAppLink((details as { externalURL?: string }).externalURL ?? '')) return callback(false)
     void pagePermissions.request((details as { requestingUrl?: string }).requestingUrl ?? wc.getURL(), what).then(callback, () => callback(false))
   })
   sess.setPermissionCheckHandler((_wc, permission, origin, details) => {
@@ -1107,6 +1185,8 @@ app.whenReady().then(async () => {
   const sessionRules = new BrowserSessionsService(service.status.dir, () => service.status.autoCommit.notifyChange())
   await sessionRules.load()
   browserSessions = sessionRules
+  trustedCertificates = new TrustedCertificates(join(app.getPath('userData'), 'trusted-certificates.json'))
+  await trustedCertificates.load()
   adBlocker = new AdBlocker(join(app.getPath('userData'), 'block-lists'))
   adBlocker.setConfig(sessionRules.current)
   // sites that cannot be loaded: the page of a Pane that goes to one is stopped, and its Pane says so (it offers a pass for that page)
@@ -1429,6 +1509,7 @@ app.whenReady().then(async () => {
         await jobs.track('Pull requests of your branches', () => sources.assignOwnPrs()).catch((err) => console.error('assigning pull requests failed', err))
         await jobs.track('State of the pull requests (checks, reviews)', () => prWatch.refresh()).catch(() => undefined)
         await jobs.track('Review requests and comments', () => sources.poll()).catch((err) => console.error('polling reviews failed', err))
+        await jobs.track('Review WorkDesks for new review requests', () => autoStartReviews()).catch((err) => console.error('starting review WorkDesks failed', err))
       } finally {
         running = undefined
       }
@@ -1451,7 +1532,7 @@ app.whenReady().then(async () => {
   let filesService!: FilesService
   // the notes, knowledge and scratch files of the Profile in view live in its Status Repo
   const viewRepoDir = (): string => service.status.dirOfProfile(creationProfileId(profiles.config()))
-  registerIpc({ orchestrator, settings, remote, browserSessions: sessionRules, pagePermissions: pageGrants, extensions, files: filesService = new FilesService((deskId) => (service.state().desks.find((d) => d.id === deskId)?.branches ?? []).map((b) => ({ label: `${b.project}/${b.branch}`, path: b.path })), (deskId) => join(deskDir(root, deskId), 'scratch'), (abs) => shell.trashItem(abs), (deskId) => join(deskDir(root, deskId), 'notes'), { roots: () => { const dir = viewRepoDir(); return [{ label: 'knowledge', path: join(dir, 'knowledge') }, ...(existsSync(join(dir, 'notes')) ? [{ label: 'todo notes', path: join(dir, 'notes') }] : [])] }, scratch: () => join(viewRepoDir(), 'scratch') }, () => service.status.autoCommit.notifyChange()), bookmarks: new BookmarksService(service.status.dir, () => service.status.autoCommit.notifyChange(), (src) => cacheFavicon(src)), service, layouts, terminals, editor, shutDown, clearing, parkAll, accounts, focus, claude, sources, prs: prsService, deskPrs, prWatch, notion, notionAuth, registry, projects: new ProjectsService(registry, service, root, realRepoGit), branches: branchesService, providers, profiles, profilesManager: new ProfilesManager({ profiles, service, registry, git: realGit, secrets: keychain, root }), hookServer })
+  registerIpc({ orchestrator, settings, remote, browserSessions: sessionRules, pagePermissions: pageGrants, extensions, files: filesService = new FilesService((deskId) => (service.state().desks.find((d) => d.id === deskId)?.branches ?? []).map((b) => ({ label: `${b.project}/${b.branch}`, path: b.path })), (deskId) => join(deskDir(root, deskId), 'scratch'), (abs) => shell.trashItem(abs), (deskId) => join(deskDir(root, deskId), 'notes'), { roots: () => { const dir = viewRepoDir(); return [{ label: 'knowledge', path: join(dir, 'knowledge') }, ...(existsSync(join(dir, 'notes')) ? [{ label: 'todo notes', path: join(dir, 'notes') }] : [])] }, scratch: () => join(viewRepoDir(), 'scratch') }, () => service.status.autoCommit.notifyChange()), bookmarks: new BookmarksService(service.status.dir, () => service.status.autoCommit.notifyChange(), (src) => cacheFavicon(src)), service, layouts, terminals, editor, shutDown, clearing, parkAll, accounts, focus, claude, sources, prs: prsService, deskPrs, github, prWatch, notion, notionAuth, registry, projects: new ProjectsService(registry, service, root, realRepoGit), branches: branchesService, providers, profiles, profilesManager: new ProfilesManager({ profiles, service, registry, git: realGit, secrets: keychain, root }), hookServer })
   timeTracker = await registerNavigation(new WorkspaceNav({ desks: () => filterByView(service.state().desks, profiles.config().active, profiles.config()), files: filesService, layout: (id) => layouts.get(id), tmux: createTmuxAdmin() }), inUse, (deskId) => {
     // five minutes without input in a WorkDesk: the time stops counting; a small notice, no sound
     if (!Notification.isSupported()) return

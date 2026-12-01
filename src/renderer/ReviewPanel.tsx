@@ -53,6 +53,34 @@ const readReviewed = (key: string): Set<string> => {
   }
 }
 
+/** the base branch: type to search the branch names, a branch is taken when picked from the list, or on Enter / leaving the box */
+function BaseInput({ id, base, branches, placeholder, onPick }: { id: string; base: string; branches: string[]; placeholder: string; onPick: (b: string) => void }) {
+  const [text, setText] = useState(base)
+  useEffect(() => setText(base), [base])
+  const take = (v: string) => (v !== base && branches.includes(v) ? onPick(v) : setText(base))
+  return (
+    <>
+      <input
+        list={id}
+        value={text}
+        placeholder={placeholder}
+        spellCheck={false}
+        aria-label="Base branch"
+        onFocus={(e) => e.target.select()}
+        // a pick from the list is not typed: take it right away
+        onChange={(e) => (setText(e.target.value), (e.nativeEvent as InputEvent).inputType === 'insertReplacementText' || !(e.nativeEvent instanceof InputEvent) ? take(e.target.value) : undefined)}
+        onKeyDown={(e) => (e.key === 'Enter' ? take(text) : e.key === 'Escape' ? setText(base) : undefined)}
+        onBlur={() => take(text)}
+      />
+      <datalist id={id}>
+        {branches.map((b) => (
+          <option key={b} value={b} />
+        ))}
+      </datalist>
+    </>
+  )
+}
+
 function RootReview({ deskId, root, onDiff, many, current, preset, presetPicker }: { deskId: string; root: FileRoot; onDiff: Props['onDiff']; many: boolean; current?: string; preset?: ReviewPreset; presetPicker?: ReactNode }) {
   const api = window.workdesk
   const tick = useGitTick()
@@ -190,13 +218,7 @@ function RootReview({ deskId, root, onDiff, many, current, preset, presetPicker 
           <>
             <label className="rv-base">
               <span className="hint">Base</span>
-              <select value={isCommit ? '' : (state?.base ?? '')} onChange={(e) => pick(e.target.value)} aria-label="Base branch">
-                {(!state?.base || isCommit) && <option value="" disabled>{isCommit ? 'Since a commit (below)' : 'Pick a base branch…'}</option>}
-                {state?.base && !isCommit && !branches.includes(state.base) && <option value={state.base}>{state.base}</option>}
-                {branches.map((b) => (
-                  <option key={b} value={b}>{b}</option>
-                ))}
-              </select>
+              <BaseInput id={`rv-base-${root.path}`} base={isCommit ? '' : (state?.base ?? '')} branches={branches} placeholder={isCommit ? 'Since a commit (below)' : 'Search a base branch…'} onPick={pick} />
             </label>
             {commits.length > 0 && (
               <label className="rv-base">

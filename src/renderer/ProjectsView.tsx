@@ -64,6 +64,9 @@ function ProjectRow({ p, index, count, act, profiles, profileId, onProfile }: { 
         {p.url && <code title="cloned from">{p.url}</code>}
         <code title="stored at">{p.gitDir}</code>
       </span>
+      <label className="project-auto-review" title="At the check of the pull requests every five minutes; drafts and dependency updates are left out, and a WorkDesk you cleared does not come back">
+        <input type="checkbox" checked={p.autoReviewDesks === true} onChange={(e) => act(api.setAutoReviewDesks(p.name, e.target.checked))} /> Start a review WorkDesk by itself when I am asked to review a pull request
+      </label>
       <details className="env-details">
         <summary>
           .env files: {p.envFiles.length === 0 ? 'none stored yet' : `${p.envFiles.length} stored`}

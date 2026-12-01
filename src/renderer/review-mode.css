@@ -36,3 +36,32 @@
 .rv-comment textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 12.5px; background: var(--bg); color: var(--fg); border: 1px solid var(--line); padding: 6px; resize: vertical; }
 .rv-comment-buttons { display: flex; gap: 6px; }
 .rv-comment-buttons button { font-size: 11px; padding: 0 8px; }
+
+/* Comments: the Claude session of the picked comment, right of the diff */
+.review-mode .review-session { width: var(--review-session-width, 420px); flex: none; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--line); }
+.review-mode .review-session > :last-child { flex: 1; min-height: 0; }
+.rv-comment.current { background: rgb(var(--fg-rgb) / .07); box-shadow: inset 2px 0 0 var(--yellow); }
+.rv-comments .rv-pr-note { font-size: 11.5px; line-height: 1.4; }
+/* one line: sync icon, file:line with its folder dimmed after it, the actions on hover */
+.rv-comment-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.rv-comment-top .rv-comment-where { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; word-break: normal; }
+.rv-comment-dir { margin-left: 8px; color: var(--dim); font-size: 11px; }
+.rv-sync { display: flex; flex: none; color: var(--dim); }
+.rv-comment-actions { display: flex; flex: none; visibility: hidden; }
+.rv-comment:hover .rv-comment-actions, .rv-comment.current .rv-comment-actions { visibility: visible; }
+.rv-comment-actions .icon-action { width: 22px; height: 20px; border: none; background: none; border-radius: 0; color: var(--dim); }
+/* what the comment's Claude does: a dot and its state; a click shows the session */
+.rv-claude { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 0; border: none; background: none; font-size: 11px; color: var(--dim); cursor: pointer; }
+.rv-claude::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.rv-claude:hover { text-decoration: underline; }
+.rv-claude.working { color: var(--blue); }
+.rv-claude.waiting { color: var(--yellow); }
+.rv-claude.finished { color: var(--green); }
+/* the GitHub thread under a comment */
+.rv-thread { list-style: none; margin: 2px 0 0 6px; padding: 0 0 0 10px; border-left: 2px solid var(--line); display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
+.rv-thread > li { display: flex; flex-direction: column; gap: 3px; }
+.rv-thread > li.pending { opacity: .85; }
+.rv-thread .rv-comment-text { font-size: 12px; }
+.rv-thread-who { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: rgb(var(--fg-rgb) / .6); }
+.rv-link { padding: 0; border: none; background: none; font: inherit; font-size: 11px; font-weight: 400; color: var(--dim); cursor: pointer; align-self: flex-start; }
+.rv-link:hover { color: var(--fg-bright); text-decoration: underline; }

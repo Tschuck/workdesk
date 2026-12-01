@@ -60,9 +60,10 @@ describe('pr add', () => {
     const { run, calls } = setup({ desks: () => [{ ...desk('a', 'Alpha'), items: [{ kind: 'pr', id: 'o/r#2', title: 'old' }] } as WorkDesk] })
     expect(await run({ control: 'pr.add', args: { desk: 'a', pr: 'https://github.com/o/r/pull/7', title: 'Fix it' } })).toMatchObject({ ok: true, data: { pr: 'o/r#7', desk: 'a' } })
     expect(await run({ control: 'pr.add', args: { desk: 'a', pr: 'o/r#8' } })).toMatchObject({ ok: true })
+    expect(await run({ control: 'pr.add', args: { desk: 'a', pr: 'o/r#9', role: 'review' } })).toMatchObject({ ok: true })
     expect(await run({ control: 'pr.add', args: { desk: 'a', pr: 'o/r#2' } })).toMatchObject({ ok: true, data: { already: true } })
     expect(await run({ control: 'pr.add', args: { desk: 'a', pr: 'not a pr' } })).toMatchObject({ ok: false })
-    expect(calls).toEqual(['pr a o/r#7 mine Fix it https://github.com/o/r/pull/7', 'pr a o/r#8 mine o/r#8 https://github.com/o/r/pull/8'])
+    expect(calls).toEqual(['pr a o/r#7 mine Fix it https://github.com/o/r/pull/7', 'pr a o/r#8 mine o/r#8 https://github.com/o/r/pull/8', 'pr a o/r#9 review o/r#9 https://github.com/o/r/pull/9'])
   })
 })
 
@@ -107,6 +108,8 @@ describe('control commands', () => {
     const { run, calls } = setup()
     await run({ control: 'desk.open', args: { desk: 'beta' } })
     expect(calls).toEqual(['open b'])
+    // a terminal of a Tab moved to WorkDesk b still works in a's folder, and is b's
+    expect(await run({ control: 'desk.current', cwd: '/wd/a/p/src', tmuxSession: 'workdesk-b' })).toMatchObject({ ok: true, data: { id: 'b' } })
     expect(await run({ control: 'desk.current', cwd: '/elsewhere' })).toMatchObject({ ok: false })
   })
 

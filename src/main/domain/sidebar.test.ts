@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deskAtShortcut, freezeOrder } from './navigation'
+import { deskAtShortcut, freezeOrder, placeOnSide } from './navigation'
 import { moveBefore } from './order'
 import { buildDeskTree, flattenBranches } from './tree'
 import type { BranchWorktree, WorkDesk } from './types'
@@ -53,5 +53,18 @@ describe('drag and drop priority', () => {
     expect(byPriority(moveBefore(desks, 'a', 'c'))).toEqual(['b', 'a', 'c'])
     expect(byPriority(moveBefore(desks, 'a', 'a'))).toEqual(['a', 'b', 'c'])
     expect(() => moveBefore(desks, 'a', 'zzz')).toThrow()
+  })
+})
+
+describe('two WorkDesks side by side', () => {
+  it('opens on the half asked for, else where the WorkDesk is, else on the half the keys work in', () => {
+    expect(placeOnSide({ left: 'a' }, 'b', 'right', 'a')).toEqual({ left: 'a', right: 'b' })
+    expect(placeOnSide({ left: 'a', right: 'b' }, 'b', undefined, 'a')).toEqual({ left: 'a', right: 'b' })
+    expect(placeOnSide({ left: 'a', right: 'b' }, 'c', undefined, 'b')).toEqual({ left: 'a', right: 'c' })
+    expect(placeOnSide({}, 'c', undefined, undefined)).toEqual({ left: 'c' })
+  })
+
+  it('swaps the two when a WorkDesk is put on the other half', () => {
+    expect(placeOnSide({ left: 'a', right: 'b' }, 'a', 'right', 'a')).toEqual({ left: 'b', right: 'a' })
   })
 })

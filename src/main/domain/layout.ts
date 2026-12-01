@@ -637,3 +637,17 @@ export function tabPaneIds(layout: DeskLayout, tabId: string): string[] {
   const tab = paneTab(layout, tabId)
   return tab ? paneIds(tab.layout, 'terminal') : []
 }
+
+/**
+ * Move a Tab of Panes to another WorkDesk: it leaves `from` (like closing it, so the last Tab cannot go) and comes last in `to`,
+ * as its open Tab. Its Panes keep their ids, so their terminals (and the Claude in them) can follow; the branch it was listed under
+ * by hand is a folder of the WorkDesk it left, so that is dropped.
+ */
+export function moveTabToDesk(from: DeskLayout, to: DeskLayout, tabId: string): { from: DeskLayout; to: DeskLayout; terminals: string[] } {
+  const tab = from.tabs.find((t) => t.id === tabId)
+  if (!tab) throw new Error(`Unknown Tab ${tabId}`)
+  if (tab.kind !== 'panes') throw new Error(`The ${tab.name} Tab belongs to its WorkDesk`)
+  const left = closeTab({ ...from, tabs: from.tabs.map((t) => (t.id === tabId ? { ...tab, pinned: false } : t)) }, tabId)
+  const { branch: _, ...moved } = tab
+  return { from: left, to: { tabs: [...to.tabs.filter((t) => t.id !== tabId), moved], activeTabId: tabId }, terminals: paneIds(tab.layout, 'terminal') }
+}

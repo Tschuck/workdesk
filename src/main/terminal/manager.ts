@@ -23,6 +23,8 @@ export class TerminalManager {
   private readonly ptys = new Map<string, Pty>()
   /** text to type into a Pane's shell once, when its window is first created (setup commands) */
   private readonly pendingInput = new Map<string, string>()
+  /** Panes that moved to another WorkDesk: the detach of the view they left comes once and must not end the one of the new WorkDesk */
+  private readonly moved = new Set<string>()
 
   constructor(
     private readonly tmux: Tmux,
@@ -98,6 +100,12 @@ export class TerminalManager {
     pty.kill()
   }
 
+  /** A Pane is no longer shown (its view unmounted). The first one after a move is the view it left: the new WorkDesk's stays. */
+  release(paneId: string): void {
+    if (this.moved.delete(paneId)) return
+    this.detach(paneId)
+  }
+
   /** End a Pane for good: its shell goes away. */
   async close(deskId: string, paneId: string): Promise<void> {
     this.detach(paneId)
@@ -105,6 +113,17 @@ export class TerminalManager {
     const running = await this.procs.tree(await this.tmux.panePids(sessionName(deskId), paneId))
     await this.tmux.killWindow(sessionName(deskId), paneId)
     await this.procs.end(running)
+  }
+
+  /**
+   * Move a Pane's terminal to another WorkDesk: its window goes into that WorkDesk's session with what runs in it (a Claude keeps
+   * running, and its hooks report to the new WorkDesk, which they find by the session). The Pane shows it again once attached there.
+   */
+  async movePane(fromDeskId: string, toDeskId: string, paneId: string): Promise<boolean> {
+    this.detach(paneId)
+    this.moved.add(paneId)
+    await this.tmux.killSession(viewName(fromDeskId, paneId))
+    return this.tmux.moveWindow(sessionName(fromDeskId), paneId, sessionName(toDeskId))
   }
 
   /** Park a WorkDesk: stop showing its Panes and end its tmux session, shells and dev servers included. */

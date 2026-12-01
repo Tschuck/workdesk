@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { applyHookEvent, parseHookEvent, type HookEvent } from '../domain/claude-events'
-import { matchCwd } from '../domain/match'
+import { matchCwd, matchHook } from '../domain/match'
 import { openSignals } from '../domain/signal'
 import { Osc133Scanner } from '../terminal/osc133'
 import { FocusAcknowledger } from './focus-ack'
@@ -51,6 +51,13 @@ describe('cwd matching', () => {
     expect(matchCwd('/r', desks, '/r/rev/api--2-b')).toEqual({ deskId: 'rev', branchPath: '/r/rev/api--2-b' })
     expect(matchCwd('/r', desks, '/r/rev')).toEqual({ deskId: 'rev', branchPath: undefined })
     expect(matchCwd('/r', desks, '/r/rev-2/x')?.deskId).toBe('rev-2')
+  })
+  it('gives a Claude to the WorkDesk its terminal is in, also when it works in the folder of another (a moved Tab)', () => {
+    expect(matchHook('/r', desks, '/r/rev/api/src', 'workdesk-rev-2')).toEqual({ deskId: 'rev-2', branchPath: undefined })
+    expect(matchHook('/r', desks, '/r/rev/api/src', 'workdesk-rev')).toEqual({ deskId: 'rev', branchPath: '/r/rev/api' })
+    // no terminal of ours, or one of a WorkDesk that is gone: the folder decides
+    expect(matchHook('/r', desks, '/r/rev/api/src')).toEqual({ deskId: 'rev', branchPath: '/r/rev/api' })
+    expect(matchHook('/r', desks, '/r/rev/api/src', 'workdesk-gone')?.deskId).toBe('rev')
   })
   it('ignores folders outside any WorkDesk, including look-alike prefixes', () => {
     expect(matchCwd('/r', desks, '/elsewhere')).toBeUndefined()

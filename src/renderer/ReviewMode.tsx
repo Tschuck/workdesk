@@ -5,7 +5,8 @@ import type { FileRoot } from '../main/files'
 import { DiffView, type DiffRequest } from './DiffView'
 import { GitPanel } from './GitPanel'
 import { ReviewPanel } from './ReviewPanel'
-import { ReviewComments } from './ReviewComments'
+import { ReviewComments, type CommentSession } from './ReviewComments'
+import { TerminalPane } from './TerminalPane'
 import { ScopeSwitch } from './ScopeSwitch'
 import { useCommentsHost } from './comments-host'
 import { isGitRoot, useGitTick, useMarks } from './git-state'
@@ -46,6 +47,8 @@ export function ReviewMode({ deskId, roots, onExit, onOpenFile }: { deskId: stri
     }
   }
   const [diff, setDiff] = useState<DiffRequest>()
+  // the Claude session of the comment picked in Comments, shown right of the diff
+  const [session, setSession] = useState<CommentSession>()
   // the diff has edits that are not saved: another file is only shown after asking
   const diffDirty = useRef(false)
   const pick = (d: DiffRequest | undefined) => {
@@ -103,7 +106,7 @@ export function ReviewMode({ deskId, roots, onExit, onOpenFile }: { deskId: stri
             <ReviewPanel deskId={deskId} roots={scoped} onDiff={pick} current={diff?.mode === 'review' ? diff.path : undefined} preset={preset} presetPicker={presetPicker} />
           </>
         ) : part === 'comments' ? (
-          <ReviewComments deskId={deskId} roots={scoped} onDiff={pick} />
+          <ReviewComments deskId={deskId} roots={scoped} onDiff={pick} session={session} onSession={setSession} />
         ) : (
           <GitPanel deskId={deskId} roots={scoped} marks={marks} onDiff={pick} onOpen={(p, l) => onOpenFile(p, l)} />
         )}
@@ -128,6 +131,19 @@ export function ReviewMode({ deskId, roots, onExit, onOpenFile }: { deskId: stri
           <p className="hint review-empty">Pick a changed file on the left to see what changed. Click the gutter of a line to leave a comment (shared with the Local Review extension).</p>
         )}
       </div>
+      {part === 'comments' && session && (
+        <>
+          <Resizer size={PANEL_SIZES.reviewSession} min={280} max={900} edge="left" panel={(h) => h.nextElementSibling as HTMLElement | null} className="files-resizer" />
+          <aside className="review-session">
+            <div className="review-head">
+              <strong>Claude of this comment</strong>
+              <span className="file-spacer" />
+              <button type="button" title="Hide the session; it keeps running in its own Tab" onClick={() => setSession(undefined)}>Hide</button>
+            </div>
+            <TerminalPane key={session.paneId} deskId={deskId} paneId={session.paneId} cwd={session.cwd} viewId={`rv-${session.paneId}`} />
+          </aside>
+        </>
+      )}
     </div>
   )
 }

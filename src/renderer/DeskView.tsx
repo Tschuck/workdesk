@@ -33,6 +33,7 @@ import { NewNote } from './NewNote'
 import { JwtModal } from './JwtModal'
 import { USAGES_EVENT, type UsagesMode } from './usages-events'
 import { GroupDialog } from './GroupDialog'
+import { MoveTabDialog } from './MoveTabDialog'
 import { ContextMenu } from './ContextMenu'
 import { IconButton } from './Icons'
 import { AttachContext, attachTargets } from './PageRefs'
@@ -47,6 +48,12 @@ interface Props {
   run: (action: () => Promise<AppState>) => Promise<void>
   /** this WorkDesk is the one on screen; the others stay mounted (hidden) so pages and terminals keep running */
   visible: boolean
+  /** the keys act on this WorkDesk (the one on screen; side by side, the half you work in) */
+  focused?: boolean
+  /** side by side: the half it is shown on */
+  side?: 'left' | 'right'
+  /** the keyboard or the mouse went into it while it was not the focused one */
+  onFocusDesk?: () => void
   onClear: () => void
   /** take another WorkDesk into this one */
   onCombine: () => void
@@ -130,7 +137,7 @@ const paneIdsOf = (layout: DeskLayout | undefined, tabId: string): string[] => {
   return t?.kind === 'panes' ? paneIds(t.layout) : []
 }
 
-export function DeskView({ desk, state, run, visible, onClear, onCombine }: Props) {
+export function DeskView({ desk, state, run, visible, focused = visible, side, onFocusDesk, onClear, onCombine }: Props) {
   const api = window.workdesk
   // how the app opens a link (its Browser page): what a parked WorkDesk falls back to
   const outerOpenLink = useContext(OpenLinkContext)
@@ -166,6 +173,7 @@ export function DeskView({ desk, state, run, visible, onClear, onCombine }: Prop
   // groups of tabs folded away in a list of tabs, and the tab whose group is being typed
   const [foldedGroups, setFoldedGroups] = useState<Set<string>>(new Set())
   const [grouping, setGrouping] = useState<string>()
+  const [movingTab, setMovingTab] = useState<string>()
   const deskId = desk.id
   // a planned WorkDesk, like a parked one, shows only its Details until it is started
   const parked = desk.presence === 'parked' || desk.presence === 'planned'
@@ -289,7 +297,7 @@ export function DeskView({ desk, state, run, visible, onClear, onCombine }: Prop
   const builtTabs = useRef(new Set<string>())
   const tabTips = useTabHibernation({ deskId, visible: visible && !parked, shownTabId, tabs: layout?.tabs ?? [], onLayout: setLayout })
   useEffect(() => {
-    if (!visible || !shownTabId) return
+    if (!focused || !shownTabId) return
     const raf = requestAnimationFrame(() => {
       const pane = body.current?.querySelector<HTMLElement>(`.tab-pane.on[data-tab="${shownTabId}"]`)
       if (!pane) return
@@ -298,7 +306,7 @@ export function DeskView({ desk, state, run, visible, onClear, onCombine }: Prop
       target?.focus({ preventScroll: true })
     })
     return () => cancelAnimationFrame(raf)
-  }, [visible, shownTabId])
+  }, [focused, shownTabId])
 
   const update = useCallback((p: Promise<DeskLayout>) => void p.then(setLayout), [])
   // the Review Tab is a Tab like the others (any place among them, Ctrl+Tab reaches it); Review fills the page while it is the Tab on screen
@@ -361,7 +369,7 @@ export function DeskView({ desk, state, run, visible, onClear, onCombine }: Prop
   /** set on every render: closes a Pane the way its close button does */
   const closing = useRef<(tabId: string, paneId: string) => void>(() => undefined)
   useEffect(() => {
-    if (!visible) return
+    if (!focused) return
     const cellsOnScreen = () => [...document.querySelectorAll<HTMLElement>('.desk-view.on .pane-cell')].filter((c) => c.getBoundingClientRect().width > 0)
     const focusedIndex = (cells: HTMLElement[]) => cells.findIndex((c) => c.contains(document.activeElement))
     const move = (dir: NavDirection) => {
@@ -417,7 +425,7 @@ export function DeskView({ desk, state, run, visible, onClear, onCombine }: Prop
       if (document.querySelector('.modal-backdrop')) return
       const here = document.activeElement
       if (here instanceof HTMLElement && (here.closest('.file-pane, .files-view') || (/^(INPUT|TEXTAREA|SELECT)$/.test(here.tagName) && !here.closest('.xterm')))) return
-      const panes = [...document.querySelectorAll<HTMLElement>('.desk-view.on .file-pane')].filter((c) => c.getBoundingClientRect().width > 0)
+      const panes = [...document.querySelectorAll<HTMLElement>('.desk-view.focused .file-pane')].filter((c) => c.getBoundingClientRect().width > 0)
       if (panes.length === 0) return
       e.preventDefault()
       e.stopPropagation()
@@ -473,7 +481,7 @@ export function DeskView({ desk, state, run, visible, onClear, onCombine }: Prop
       offKey()
       offMenu()
     }
-  }, [visible, api])
+  }, [focused, api])
 
   // the Tabs in the order they were used; while Option+Tab walks through them, they stay as they were when it started
   const recentTabs = useRef<string[]>([])
@@ -486,7 +494,7 @@ export function DeskView({ desk, state, run, visible, onClear, onCombine }: Prop
   const tabIds = layout ? (parked ? layout.tabs.filter((t) => t.kind === 'details') : layout.tabs).map((t) => ({ id: t.id })) : []
   const activeTabId = layout?.activeTabId ?? ''
   useEffect(() => {
-    if (!visible) return
+    if (!focused) return
     const switchTo = (id: string) => void api.setActiveTab(deskId, id).then(setLayout)
     const go = (delta: 1 | -1 | 0, recent?: boolean) => {
       if (recent) {
@@ -526,7 +534,7 @@ export function DeskView({ desk, state, run, visible, onClear, onCombine }: Prop
       off()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, deskId, visible, activeTabId, tabIds.map((t) => t.id).join()])
+  }, [api, deskId, focused, activeTabId, tabIds.map((t) => t.id).join()])
 
   // what an empty new browser tab offers besides the favorites: the Pull Requests and tickets of this WorkDesk
   const deskLinks: DeskLink[] = []
@@ -535,7 +543,7 @@ export function DeskView({ desk, state, run, visible, onClear, onCombine }: Prop
   for (const r of desk.refs ?? []) addLink({ title: refLabel(r), url: r.url, kind: 'page' })
   for (const b of prData?.branches ?? []) for (const pr of b.prs) pr.state === 'open' && addLink({ title: `#${pr.number} ${pr.title}`, url: pr.url, kind: 'pr' })
   // the command palette (Cmd+P) offers, while this WorkDesk is on screen: its tabs, new tabs, and its Pull Requests and tickets
-  const live = visible && !parked
+  const live = focused && !parked
   const palette: Command[] = !live
     ? []
     : [
@@ -556,7 +564,7 @@ export function DeskView({ desk, state, run, visible, onClear, onCombine }: Prop
           title: mode === 'usages' ? 'Find usages of the name at the cursor…' : 'Rename the symbol at the cursor…',
           group: 'Files',
           keywords: 'references symbol variable function class text based whole word',
-          run: () => [...document.querySelectorAll<HTMLElement>('.desk-view.on .file-pane')].find((c) => c.getBoundingClientRect().width > 0)?.dispatchEvent(new CustomEvent<UsagesMode>(USAGES_EVENT, { detail: mode }))
+          run: () => [...document.querySelectorAll<HTMLElement>('.desk-view.focused .file-pane')].find((c) => c.getBoundingClientRect().width > 0)?.dispatchEvent(new CustomEvent<UsagesMode>(USAGES_EVENT, { detail: mode }))
         })),
         { id: 'search-files', title: 'Search in files…', group: 'Files', keywords: 'grep text content find', run: () => setFinder({ mode: 'search', then: openFileTab }) },
         { id: 'new-file', title: 'New file tab', group: 'Tab', keywords: 'editor open file', run: () => update(api.addTab(deskId, 'file')) },
@@ -579,7 +587,7 @@ export function DeskView({ desk, state, run, visible, onClear, onCombine }: Prop
     window.addEventListener(FINDER_EVENT, on)
     return () => window.removeEventListener(FINDER_EVENT, on)
   }, [deskId])
-  usePaletteFileOpener(`desk:${deskId}`, visible && !parked ? { deskId, open: (path, line) => openFileRef.current(path, line) } : undefined, 2)
+  usePaletteFileOpener(`desk:${deskId}`, focused && !parked ? { deskId, open: (path, line) => openFileRef.current(path, line) } : undefined, 2)
   // with several branches, the scope of the files follows the Pane you work in: a terminal that started in a branch, a file of one
   const [fileRoots, setFileRoots] = useState<FileRoot[]>([])
   const liveCwds = useLiveCwds(deskId)
@@ -755,13 +763,31 @@ export function DeskView({ desk, state, run, visible, onClear, onCombine }: Prop
     <DeskLinksContext.Provider value={deskLinks}>
     <OpenLinkContext.Provider value={openLink}>
     <OpenLinksContext.Provider value={openLinks}>
-    <div className={'desk-view' + (visible ? ' on' : '') + ' ' + tabsClass(tabsPos)}>
+    <div
+      className={'desk-view' + (visible ? ' on' : '') + (focused ? ' focused' : '') + (side ? ` ${side}` : '') + ' ' + tabsClass(tabsPos)}
+      onFocus={focused ? undefined : onFocusDesk}
+      onMouseDownCapture={focused ? undefined : onFocusDesk}
+    >
       {plan.length > 0 && !parked && (
         <div className="restack">
           <span title="Rebase them in their folders when you are ready; WorkDesk never does it for you">
             Behind their base: {plan.map((s) => `${s.branch} → ${s.onto}`).join(', ')}
           </span>
         </div>
+      )}
+      {movingTab && layout.tabs.find((t) => t.id === movingTab)?.kind === 'panes' && (
+        <MoveTabDialog
+          desk={desk}
+          desks={state.desks}
+          tabName={fullTabName(layout.tabs.find((t) => t.id === movingTab) as PaneTab)}
+          terminals={paneIds((layout.tabs.find((t) => t.id === movingTab) as PaneTab).layout, 'terminal')}
+          onMove={async (target) => {
+            const next = await api.moveTabToDesk(deskId, movingTab, target)
+            setLayout(next)
+            return next
+          }}
+          onClose={() => setMovingTab(undefined)}
+        />
       )}
       {grouping && layout.tabs.find((t) => t.id === grouping)?.kind === 'panes' && (
         <GroupDialog
@@ -1117,6 +1143,9 @@ export function DeskView({ desk, state, run, visible, onClear, onCombine }: Prop
                   ]
                 : []),
               ...(target.kind === 'panes' && !target.pinned ? [{ label: target.group ? `Group (${target.group})…` : 'Add to a group…', onClick: () => setGrouping(target.id) }] : []),
+              ...(target.kind === 'panes'
+                ? [layout.tabs.length > 1 ? { label: 'Move to WorkDesk…', onClick: () => setMovingTab(target.id) } : { label: 'Move to WorkDesk…', disabled: true, why: 'A WorkDesk keeps at least one tab', onClick: () => undefined }]
+                : []),
               target.kind === 'panes' ? { label: target.pinned ? 'Unpin' : 'Pin', onClick: () => update(api.togglePinTab(deskId, target.id)) } : { label: 'Pin', disabled: true, onClick: () => undefined },
               hasPages(target)
                 ? { label: asleep ? 'Wake up' : 'Hibernate', onClick: () => update(api.hibernateTab(deskId, target.id, !asleep)) }

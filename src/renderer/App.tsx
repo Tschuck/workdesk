@@ -2,15 +2,17 @@ import { isoWeek } from '../main/domain/time-tracking'
 import { PerformanceView } from './PerformanceView'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AppState } from '../shared/api'
-import { deskAtShortcut } from '../main/domain/navigation'
+import { deskAtShortcut, placeOnSide, type Side, type Sides } from '../main/domain/navigation'
 import { PostponeDialog } from './PostponeDialog'
 import { sectionOf, sidebarOrder } from '../main/domain/order'
+import { REVIEW_GROUPS, reviewGroupOf } from '../main/domain/review'
 import { closableDeskIds } from '../main/domain/closable'
 import { useLivePrStates } from './PrStates'
 import { openSignals } from '../main/domain/signal'
 import { missingRequired, type ToolCheck } from '../main/tools-shared'
 import { Dashboard } from './Dashboard'
 import { TimeView } from './TimeView'
+import { DayView } from './DayView'
 import { DeskPrsView } from './DeskPrsView'
 import { OrchestratorView } from './OrchestratorView'
 import { CombineDesks } from './CombineDesks'
@@ -19,6 +21,7 @@ import { isWaitingSkipped, waitingPolicy } from './waiting-policy'
 import { enteredWaiting } from '../main/domain/waiting'
 import type { DeskRunning } from '../main/park-all'
 import type { WorkDesk } from '../main/domain/types'
+import { isRunning } from '../main/domain/presence'
 import { NewNote } from './NewNote'
 import { JwtModal } from './JwtModal'
 import { GO_TIME_EVENT } from './TimeSpent'
@@ -70,7 +73,8 @@ import { ProfileSelector } from './ProfileSelector'
 import { defaultConfig, filterState, signalCounts, type ProfilesConfig } from '../main/domain/profiles'
 import './app.css'
 
-type Page = { kind: 'dashboard' } | { kind: 'desk-prs' } | { kind: 'work'; tab: WorkTab; focus?: { project: string; branch: string } } | { kind: 'performance' } | { kind: 'settings'; section: SettingsSection } | { kind: 'browser' } | { kind: 'files' } | { kind: 'time' } | { kind: 'orchestrator' } | { kind: 'desk'; id: string }
+type TimeTab = 'day' | 'week'
+type Page = { kind: 'dashboard' } | { kind: 'desk-prs' } | { kind: 'work'; tab: WorkTab; focus?: { project: string; branch: string } } | { kind: 'performance' } | { kind: 'settings'; section: SettingsSection } | { kind: 'browser' } | { kind: 'files' } | { kind: 'time'; tab: TimeTab } | { kind: 'orchestrator' } | { kind: 'desk'; id: string }
 /** A Todo is opened from a page and goes back to it */
 type Selection = Page | { kind: 'todo'; id: string; back: Page }
 
@@ -134,8 +138,33 @@ export function App() {
       /* not remembered */
     }
   }
+  // two WorkDesks side by side, the right one with its own WorkDesks and Queue panel; the keys act on the half of `selection`
+  const [dual, setDualState] = useState(() => {
+    try {
+      return localStorage.getItem('workdesk.dual') === '1'
+    } catch {
+      return false
+    }
+  })
+  const [sides, setSides] = useState<Sides>({})
+  const [sideViewRight, setSideViewRightState] = useState<'desks' | 'queue'>(() => {
+    try {
+      return localStorage.getItem('workdesk.sideViewRight') === 'desks' ? 'desks' : 'queue'
+    } catch {
+      return 'queue'
+    }
+  })
+  const setSideViewRight = (view: 'desks' | 'queue') => {
+    setSideViewRightState(view)
+    try {
+      localStorage.setItem('workdesk.sideViewRight', view)
+    } catch {
+      /* not remembered */
+    }
+  }
   // the tab the Work Items were left on
   const [workTab, setWorkTab] = useState<WorkTab>('todos')
+  const [timeTab, setTimeTab] = useState<TimeTab>('day')
   const [error, setError] = useState<string>()
   // which parts at the bottom of the left panel are open; kept by the main process, which stops what a closed part watches
   const [panels, setPanels] = useState<SidebarPanels>()
@@ -157,19 +186,22 @@ export function App() {
   const [skippedAt, setSkippedAt] = useState<Record<string, number>>({})
   // the Claude sessions of the WorkDesks (asking, finished, working): read while the Queue is shown, again on each change and every few seconds
   const [sessions, setSessions] = useState<QueueSession[]>([])
+  const queueShown = sideView === 'queue' || (dual && sideViewRight === 'queue')
   useEffect(() => {
-    if (sideView !== 'queue') return
+    if (!queueShown) return
     let alive = true
     const load = () => void window.workdesk.claudeOverview().then((rows) => alive && setSessions(rows), () => undefined)
     load()
     const timer = setInterval(load, 3000)
     return () => ((alive = false), clearInterval(timer))
-  }, [sideView, state.desks])
+  }, [queueShown, state.desks])
   const queueGroups = useMemo(() => queue(state.desks, state.todos, Date.now(), { closable, skippedAt, sessions }), [state.desks, state.todos, closable, skippedAt, sessions])
   // "Park all" of a section of the left panel: only these WorkDesks
   const [parkingWaiting, setParkingWaiting] = useState<string[]>()
   // the WorkDesk the time to postpone it to is asked for
   const [postponing, setPostponing] = useState<string>()
+  // the postponed WorkDesks put aside again, all to the same time
+  const [postponingAll, setPostponingAll] = useState<string[]>()
   const [capturing, setCapturing] = useState(false)
   const [savingTemplate, setSavingTemplate] = useState<string>()
   const templates = useTemplates()
@@ -177,7 +209,7 @@ export function App() {
   const [, setTick] = useState(0)
   // the box on a WorkDesk's Details page offers the Time page
   useEffect(() => {
-    const go = () => setSelection({ kind: 'time' })
+    const go = () => (setTimeTab('week'), setSelection({ kind: 'time', tab: 'week' }))
     window.addEventListener(GO_TIME_EVENT, go)
     return () => window.removeEventListener(GO_TIME_EVENT, go)
   }, [])
@@ -268,8 +300,8 @@ export function App() {
     prevDesks.current = state.desks
     if (!before) return
     // not the WorkDesk you are working in, and not one you said to leave alone
-    const here = selectionRef.current.kind === 'desk' ? selectionRef.current.id : undefined
-    const moved = enteredWaiting(before, state.desks).filter((d) => d.id !== here && !d.archived && !isWaitingSkipped(d.id))
+    const here = selectionRef.current.kind === 'desk' ? [selectionRef.current.id, ...(dualRef.current ? Object.values(sidesRef.current) : [])] : []
+    const moved = enteredWaiting(before, state.desks).filter((d) => !here.includes(d.id) && !d.archived && !isWaitingSkipped(d.id))
     if (moved.length === 0) return
     const policy = waitingPolicy()
     if (policy === 'keep') return
@@ -303,9 +335,20 @@ export function App() {
 
   const deletingRef = useRef(deleting)
   deletingRef.current = deleting
+  const dualRef = useRef(dual)
+  dualRef.current = dual
+  const sidesRef = useRef(sides)
+  sidesRef.current = sides
+  /** Open a WorkDesk; side by side on the half `placeOnSide` picks. */
   const selectDesk = useCallback(
-    (id: string) => {
+    (id: string, side?: Side) => {
       if (deletingRef.current.has(id)) return
+      if (dualRef.current) {
+        const sel = selectionRef.current
+        const next = placeOnSide(sidesRef.current, id, side, sel.kind === 'desk' ? sel.id : undefined)
+        sidesRef.current = next
+        setSides(next)
+      }
       setSelection({ kind: 'desk', id })
       setVisited((v) => (v.includes(id) ? v : [...v, id]))
       // a parked WorkDesk only shows its Details; it is reactivated from there
@@ -320,10 +363,21 @@ export function App() {
     requestOpen(deskId, { kind: 'file', path, line })
     selectDeskRef.current(deskId)
   }, [])
-  const openTabInDesk = useCallback((deskId: string, tabId: string) => {
+  const openTabInDesk = useCallback((deskId: string, tabId: string, side?: Side) => {
     requestOpen(deskId, { kind: 'tab', tabId })
-    selectDeskRef.current(deskId)
+    selectDeskRef.current(deskId, side)
   }, [])
+  const toggleDual = () => {
+    const on = !dual
+    setDualState(on)
+    try {
+      localStorage.setItem('workdesk.dual', on ? '1' : '0')
+    } catch {
+      /* not remembered */
+    }
+    // the WorkDesk on screen goes to the left half, the right one is picked in its panel
+    if (on) setSides(selection.kind === 'desk' ? { left: selection.id } : {})
+  }
   // the time tracking counts the WorkDesk on screen
   // (a page of the Browser that a WorkDesk holds, a pull request it reviews or a page attached to it, counts for that WorkDesk)
   const browserUrl = selection.kind === 'browser' ? pageTabsAll.find((t) => t.id === pageTabsState.active)?.url : undefined
@@ -361,7 +415,8 @@ export function App() {
     { id: 'jump-to', title: 'Jump to…', group: 'Go to', keywords: 'switch open tab page file workdesk find', run: () => setJumping(true) },
     { id: 'go-browser', title: 'Go to Browser', group: 'Go to', run: () => (setBrowserOpened(true), setSelection({ kind: 'browser' })) },
     { id: 'go-orchestrator', title: 'Go to Orchestrator', group: 'Go to', keywords: 'claude automation agents', run: () => setSelection({ kind: 'orchestrator' }) },
-    { id: 'go-time', title: 'Go to Time: this week', group: 'Go to', keywords: 'hours worked tracking week', run: () => setSelection({ kind: 'time' }) },
+    { id: 'go-day', title: 'Go to Day: what was done today', group: 'Go to', keywords: 'achieved done today review report', run: () => (setTimeTab('day'), setSelection({ kind: 'time', tab: 'day' })) },
+    { id: 'go-time', title: 'Go to Time: this week', group: 'Go to', keywords: 'hours worked tracking week', run: () => (setTimeTab('week'), setSelection({ kind: 'time', tab: 'week' })) },
     { id: 'go-files', title: 'Go to Files', group: 'Go to', keywords: 'editor notes knowledge scratch', run: () => (setFilesOpened(true), setSelection({ kind: 'files' })) },
     { id: 'files-find', title: 'Find a file on the Files page…', group: 'Files', keywords: 'fuzzy open quick name knowledge notes', run: () => setFileFinder('find') },
     { id: 'files-definition', title: 'Go to definition on the Files page…', group: 'Files', keywords: 'class interface const type function declaration clipboard jump', run: () => setFileFinder('definition') },
@@ -370,6 +425,7 @@ export function App() {
     { id: 'files-note', title: 'New note on the Files page…', group: 'Files', keywords: 'markdown notes knowledge write', run: () => setNoteOnFiles(true) },
     { id: 'files-scratch', title: 'New scratch file on the Files page', group: 'Files', keywords: 'note temporary', run: () => void window.workdesk.filesNewScratch(GLOBAL_DESK).then((p) => (fileTabs.open(p), setFilesOpened(true), setSelection({ kind: 'files' }))) },
     { id: 'toggle-sidebar', title: navHidden ? 'Show the side panel' : 'Hide the side panel', group: 'View', keywords: 'sidebar nav collapse left panel', run: () => setNavHidden(!navHidden) },
+    { id: 'toggle-dual', title: dual ? 'Show one WorkDesk' : 'Show two WorkDesks side by side', group: 'View', keywords: 'dual split pane right panel second two halves', run: toggleDual },
     { id: 'go-performance', title: 'Go to Performance', group: 'Go to', keywords: 'memory cpu', run: () => setSelection({ kind: 'performance' }) },
     ...SECTIONS.map((s): Command => ({ id: `go-settings-${s.id}`, title: `Open Settings: ${s.label}`, group: 'Settings', run: () => setSelection({ kind: 'settings', section: s.id }) })),
     ...sidebarOrder(state.desks, closable).map(({ desk: d }): Command => ({ id: `desk-${d.id}`, title: `Switch to WorkDesk ${d.name}`, group: d.presence === 'active' ? 'WorkDesk' : `WorkDesk (${d.presence})`, run: () => selectDeskRef.current(d.id) })),
@@ -431,11 +487,11 @@ export function App() {
 
   // the entry the Queue opened last: the keys act on it while its WorkDesk is on screen (opening reads the Signals, the entry stays)
   const [queueAt, setQueueAt] = useState<{ deskId: string; key: string }>()
-  const openFromQueue = (stop: QueueStop) => {
+  const openFromQueue = (stop: QueueStop, side?: Side) => {
     setQueueAt({ deskId: stop.group.desk.id, key: stop.entry.key })
     const tabId = stop.entry.kind === 'session' ? stop.entry.session.tabId : undefined
-    if (tabId) openTabInDesk(stop.group.desk.id, tabId)
-    else selectDesk(stop.group.desk.id)
+    if (tabId) openTabInDesk(stop.group.desk.id, tabId, side)
+    else selectDesk(stop.group.desk.id, side)
   }
   // Done (the step ticked, or the Signal read), Later (the WorkDesk to the end), or Keep as Todo; Done and Later go on to the next entry.
   // From the keyboard it is the entry of the WorkDesk on screen; away from the Queue's WorkDesks the keys only open the first entry.
@@ -485,11 +541,155 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [state.desks, selection, selectDesk, navHidden, setNavHidden])
 
+  /** the WorkDesks (by section) or the Queue: in the left panel, and side by side also in the right one, which opens on its own half */
+  const deskPanel = (side: Side, sideView: 'desks' | 'queue', setSideView: (view: 'desks' | 'queue') => void) => {
+    const shown: Pick<SidebarPanels, 'desks' | 'waiting' | 'closable' | 'planned' | 'postponed' | 'archive'> & Partial<SidebarPanels> = panels ?? { desks: true, waiting: true, closable: true, planned: true, postponed: true, archive: false }
+    const now = Date.now()
+    const postponed = state.desks.filter((d) => sectionOf(d, now, closable) === 'postponed')
+    const waiting = state.desks.filter((d) => sectionOf(d, now, closable) === 'waiting')
+    const reviewing = state.desks.filter((d) => sectionOf(d, now, closable) === 'reviews')
+    const closing = state.desks.filter((d) => sectionOf(d, now, closable) === 'closable')
+    const planned = state.desks.filter((d) => sectionOf(d, now, closable) === 'planned')
+    const live = state.desks.filter((d) => sectionOf(d, now, closable) === 'live')
+    const archived = state.desks.filter((d) => sectionOf(d, now, closable) === 'archive')
+    const numbering = sidebarOrder(state.desks, closable).map((o) => o.desk.id)
+    // the WorkDesk of this half (side by side), else the one on screen
+    const here = selection.kind !== 'desk' ? undefined : dual ? sides[side] : selection.id
+    const open = (id: string) => selectDesk(id, side)
+    const list = (desks: typeof state.desks) => (
+      <Sidebar
+        desks={desks}
+        numbering={numbering}
+        pins={pins}
+        onOpenPinned={(deskId, tabId) => void window.workdesk.setActiveTab(deskId, tabId).then(() => open(deskId))}
+        activeId={here}
+        onSelect={open}
+        onMove={(id, target) => void run(() => window.workdesk.moveDesk(id, target))}
+        onMarkUnread={(id) => void run(() => window.workdesk.markUnread(id))}
+        onPark={(id) => void run(() => window.workdesk.parkDesk(id))}
+        onArchive={(id, archived) => void run(() => window.workdesk.archiveDesk(id, archived))}
+        onPostpone={setPostponing}
+        onSaveTemplate={setSavingTemplate}
+        onCombine={setCombining}
+        onClear={setClearing}
+        closable={closable}
+        deleting={deleting}
+        onBringBack={(id) => void run(() => window.workdesk.postponeDesk(id, null))}
+        onStart={(id) =>
+          void (async () => {
+            if (state.desks.find((d) => d.id === id)?.presence === 'parked') await run(() => window.workdesk.reactivateDesk(id))
+            await run(() => window.workdesk.activateDesk(id))
+            open(id)
+          })()
+        }
+        onMarkRead={async (id) => {
+          const desk = state.desks.find((d) => d.id === id)
+          for (const s of desk ? openSignals(desk) : []) await run(() => window.workdesk.markSignalRead(id, s.id))
+        }}
+      />
+    )
+    const sideTabs = (
+      <div className="side-tabs" role="tablist">
+        <button role="tab" aria-selected={sideView === 'desks'} className={sideView === 'desks' ? 'active' : ''} title="The WorkDesks, by what they are doing" onClick={() => setSideView('desks')}>WorkDesks</button>
+        <button role="tab" aria-selected={sideView === 'queue'} className={sideView === 'queue' ? 'active' : ''} title="What to do next in each WorkDesk: questions that came in, then the next Todo" onClick={() => setSideView('queue')}>Queue</button>
+      </div>
+    )
+    if (sideView === 'queue')
+      return (
+        <>
+          <div className="nav-divider" />
+          {sideTabs}
+          <QueueList
+            groups={queueGroups}
+            activeDeskId={here}
+            activeKey={here && queueAt?.deskId === here ? queueAt.key : undefined}
+            onOpen={(stop) => openFromQueue(stop, side)}
+            onOpenDesk={(id) => selectDesk(id, side)}
+            onAct={(stop, action) => void queueAct(stop, action)}
+          />
+        </>
+      )
+    const sectionRow = (desks: WorkDesk[]) => (desks.some((d) => d.presence !== 'planned') ? <div className="desks-actions">{sectionActions(desks)}</div> : null)
+    // Park all / Reactivate all of one section: only its WorkDesks, which are those of the Profile in view
+    const sectionActions = (desks: WorkDesk[]) => {
+      const running = desks.filter((d) => d.presence !== 'parked' && d.presence !== 'planned').map((d) => d.id)
+      const parked = desks.filter((d) => d.presence === 'parked').map((d) => d.id)
+      return (
+        <>
+          {running.length > 0 && <button className="mini" title="Shut the WorkDesks of this section down to free memory; they stay listed here and are still watched" onClick={() => setParkingWaiting(running)}>Park all</button>}
+          {parked.length > 0 && <button className="mini" title="Bring the parked WorkDesks of this section back" onClick={() => void reactivateAll(parked)}>Reactivate all</button>}
+        </>
+      )
+    }
+    return (
+      <>
+        <div className="nav-divider" />
+        {sideTabs}
+        <SideSection
+          title={`Working (${live.length})`}
+          className="desks-section"
+          open={shown.desks}
+          onToggle={togglePanel('desks')}
+        >
+          <div className="desks-actions">
+            <button className="mini" title="Add an empty WorkDesk: no Todos, no branches" onClick={() => setAdding(true)}>+ Add</button>
+            {sectionActions(live)}
+          </div>
+          {list(live)}
+        </SideSection>
+        {waiting.length > 0 && (
+          <SideSection title={`Waiting (${waiting.length})`} className="desks-section" open={shown.waiting} onToggle={togglePanel('waiting')}>
+            {sectionRow(waiting)}
+            {list(waiting)}
+          </SideSection>
+        )}
+        {/* the WorkDesks for pull requests of colleagues: one section per status, each folds on its own */}
+        {REVIEW_GROUPS.map((g) => {
+          const inGroup = reviewing.filter((d) => reviewGroupOf(d) === g.id)
+          return (
+            inGroup.length > 0 && (
+              <SideSection key={g.id} title={`${g.label} (${inGroup.length})`} className={`desks-section review-section-${g.id}`} open={shown[`review-${g.id}`] ?? true} onToggle={togglePanel(`review-${g.id}`)}>
+                {sectionRow(inGroup)}
+                {list(inGroup)}
+              </SideSection>
+            )
+          )
+        })}
+        {closing.length > 0 && (
+          <SideSection title={`Can be cleared (${closing.length})`} className="desks-section" open={shown.closable} onToggle={togglePanel('closable')}>
+            {sectionRow(closing)}
+            {list(closing)}
+          </SideSection>
+        )}
+        {planned.length > 0 && (
+          <SideSection title={`Planned (${planned.length})`} className="desks-section" open={shown.planned} onToggle={togglePanel('planned')}>
+            {list(planned)}
+          </SideSection>
+        )}
+        {postponed.length > 0 && (
+          <SideSection title={`Postponed (${postponed.length})`} className="desks-section" open={shown.postponed} onToggle={togglePanel('postponed')}>
+            <div className="desks-actions">
+              <button className="mini" title="Postpone the WorkDesks of this section again, all until the same time" onClick={() => setPostponingAll(postponed.map((d) => d.id))}>Postpone all…</button>
+              <button className="mini" title="End the postponement of the WorkDesks of this section now" onClick={() => void (async () => { for (const d of postponed) await run(() => window.workdesk.postponeDesk(d.id, null)) })()}>Bring all back</button>
+              {sectionActions(postponed)}
+            </div>
+            {list(postponed)}
+          </SideSection>
+        )}
+        {archived.length > 0 && (
+          <SideSection title={`Archive (${archived.length})`} className="desks-section" open={shown.archive} onToggle={togglePanel('archive')}>
+            {list(archived)}
+          </SideSection>
+        )}
+      </>
+    )
+  }
+
   return (
     <PrStatesProvider>
     <OpenLinkContext.Provider value={openInBrowser}>
     <OpenLinksContext.Provider value={openAllInBrowser}>
-    <div className={'app' + (navHidden ? ' nav-hidden' : '')}>
+    <div className={'app' + (navHidden ? ' nav-hidden' : '') + (dual ? ' dual' : '')}>
       {navHidden && (
         <nav className="nav-rail" aria-label="Side panel, hidden">
           <button title="Show the side panel (⌘\\)" aria-label="Show the side panel" onClick={() => setNavHidden(false)}>
@@ -501,7 +701,7 @@ export function App() {
           <button className={selection.kind === 'dashboard' ? 'active' : ''} title={nextCount > 0 ? `Dashboard (${nextCount} to do next)` : 'Dashboard'} aria-label="Dashboard" onClick={() => setSelection({ kind: 'dashboard' })}>{ICONS.sliders}</button>
           <button className={selection.kind === 'work' ? 'active' : ''} title="Work Items" aria-label="Work Items" onClick={() => setSelection({ kind: 'work', tab: workTab })}>{ICONS.panes}</button>
           <button className={selection.kind === 'files' ? 'active' : ''} title="Files" aria-label="Files" onClick={() => (setFilesOpened(true), setSelection({ kind: 'files' }))}>{ICONS.file}</button>
-          <button className={selection.kind === 'time' ? 'active' : ''} title="Time" aria-label="Time" onClick={() => setSelection({ kind: 'time' })}>{ICONS.clock}</button>
+          <button className={selection.kind === 'time' ? 'active' : ''} title="Time" aria-label="Time" onClick={() => setSelection({ kind: 'time', tab: timeTab })}>{ICONS.clock}</button>
           <button className={selection.kind === 'orchestrator' ? 'active' : ''} title="Orchestrator" aria-label="Orchestrator" onClick={() => setSelection({ kind: 'orchestrator' })}>{ICONS.orchestrator}</button>
           <span className="nav-rail-sep" />
           {sidebarOrder(state.desks, closable).map((o, i) => o.desk).filter((d) => sectionOf(d, Date.now(), closable) === 'live').map((d) => {
@@ -533,6 +733,9 @@ export function App() {
             </svg>
           </button>
           <RefreshButton />
+          <button className={'icon-btn' + (dual ? ' active' : '')} title={dual ? 'Show one WorkDesk' : 'Two WorkDesks side by side: the right one is picked in a panel on the right'} aria-label="Two WorkDesks side by side" aria-pressed={dual} onClick={toggleDual}>
+            {ICONS.dual}
+          </button>
           <button
             className={'icon-btn' + (selection.kind === 'browser' ? ' active' : '')}
             title="Browser: web pages and bookmarks outside any WorkDesk"
@@ -579,6 +782,9 @@ export function App() {
         >
           Work Items
         </button>
+        <button className={selection.kind === 'desk-prs' ? 'active' : ''} title="The pull requests in your WorkDesks, with their GitHub page" onClick={() => setSelection({ kind: 'desk-prs' })}>
+          Pull requests in WorkDesks
+        </button>
         <button
           className={selection.kind === 'files' ? 'active' : ''}
           title="Files of the Profile: its knowledge, notes and a scratch pad that is kept"
@@ -586,148 +792,13 @@ export function App() {
         >
           Files
         </button>
-        <button className={selection.kind === 'time' ? 'active' : ''} title="Time per day and WorkDesk, week by week" onClick={() => setSelection({ kind: 'time' })}>
+        <button className={selection.kind === 'time' ? 'active' : ''} title="What was done on a day, and the time per WorkDesk week by week" onClick={() => setSelection({ kind: 'time', tab: timeTab })}>
           Time
         </button>
         <button className={selection.kind === 'orchestrator' ? 'active' : ''} title="One Claude that looks over the WorkDesks and starts work" onClick={() => setSelection({ kind: 'orchestrator' })}>
           Orchestrator
         </button>
-        {(() => {
-          const shown = panels ?? { desks: true, waiting: true, reviews: true, closable: true, planned: true, postponed: true, archive: false }
-          const now = Date.now()
-          const postponed = state.desks.filter((d) => sectionOf(d, now, closable) === 'postponed')
-          const waiting = state.desks.filter((d) => sectionOf(d, now, closable) === 'waiting')
-          const reviewing = state.desks.filter((d) => sectionOf(d, now, closable) === 'reviews')
-          const closing = state.desks.filter((d) => sectionOf(d, now, closable) === 'closable')
-          const planned = state.desks.filter((d) => sectionOf(d, now, closable) === 'planned')
-          const live = state.desks.filter((d) => sectionOf(d, now, closable) === 'live')
-          const archived = state.desks.filter((d) => sectionOf(d, now, closable) === 'archive')
-          const numbering = sidebarOrder(state.desks, closable).map((o) => o.desk.id)
-          const list = (desks: typeof state.desks) => (
-            <Sidebar
-              desks={desks}
-              numbering={numbering}
-              pins={pins}
-              onOpenPinned={(deskId, tabId) => void window.workdesk.setActiveTab(deskId, tabId).then(() => selectDesk(deskId))}
-              activeId={selection.kind === 'desk' ? selection.id : undefined}
-              onSelect={selectDesk}
-              onMove={(id, target) => void run(() => window.workdesk.moveDesk(id, target))}
-              onMarkUnread={(id) => void run(() => window.workdesk.markUnread(id))}
-              onPark={(id) => void run(() => window.workdesk.parkDesk(id))}
-              onArchive={(id, archived) => void run(() => window.workdesk.archiveDesk(id, archived))}
-              onPostpone={setPostponing}
-              onSaveTemplate={setSavingTemplate}
-              onCombine={setCombining}
-              onClear={setClearing}
-              closable={closable}
-              deleting={deleting}
-              onBringBack={(id) => void run(() => window.workdesk.postponeDesk(id, null))}
-              onStart={(id) =>
-                void (async () => {
-                  if (state.desks.find((d) => d.id === id)?.presence === 'parked') await run(() => window.workdesk.reactivateDesk(id))
-                  await run(() => window.workdesk.activateDesk(id))
-                  selectDesk(id)
-                })()
-              }
-              onMarkRead={async (id) => {
-                const desk = state.desks.find((d) => d.id === id)
-                for (const s of desk ? openSignals(desk) : []) await run(() => window.workdesk.markSignalRead(id, s.id))
-              }}
-            />
-          )
-          const sideTabs = (
-            <div className="side-tabs" role="tablist">
-              <button role="tab" aria-selected={sideView === 'desks'} className={sideView === 'desks' ? 'active' : ''} title="The WorkDesks, by what they are doing" onClick={() => setSideView('desks')}>WorkDesks</button>
-              <button role="tab" aria-selected={sideView === 'queue'} className={sideView === 'queue' ? 'active' : ''} title="What to do next in each WorkDesk: questions that came in, then the next Todo" onClick={() => setSideView('queue')}>Queue</button>
-            </div>
-          )
-          if (sideView === 'queue')
-            return (
-              <>
-                <div className="nav-divider" />
-                {sideTabs}
-                <QueueList
-                  groups={queueGroups}
-                  activeDeskId={selection.kind === 'desk' ? selection.id : undefined}
-                  activeKey={selection.kind === 'desk' && queueAt?.deskId === selection.id ? queueAt.key : undefined}
-                  onOpen={openFromQueue}
-                  onAct={(stop, action) => void queueAct(stop, action)}
-                />
-              </>
-            )
-          const sectionRow = (desks: WorkDesk[]) => (desks.some((d) => d.presence !== 'planned') ? <div className="desks-actions">{sectionActions(desks)}</div> : null)
-          // Park all / Reactivate all of one section: only its WorkDesks, which are those of the Profile in view
-          const sectionActions = (desks: WorkDesk[]) => {
-            const running = desks.filter((d) => d.presence !== 'parked' && d.presence !== 'planned').map((d) => d.id)
-            const parked = desks.filter((d) => d.presence === 'parked').map((d) => d.id)
-            return (
-              <>
-                {running.length > 0 && <button className="mini" title="Shut the WorkDesks of this section down to free memory; they stay listed here and are still watched" onClick={() => setParkingWaiting(running)}>Park all</button>}
-                {parked.length > 0 && <button className="mini" title="Bring the parked WorkDesks of this section back" onClick={() => void reactivateAll(parked)}>Reactivate all</button>}
-              </>
-            )
-          }
-          return (
-            <>
-              <div className="nav-divider" />
-              {sideTabs}
-              <SideSection
-                title={`Working (${live.length})`}
-                className="desks-section"
-                open={shown.desks}
-                onToggle={togglePanel('desks')}
-              >
-                <div className="desks-actions">
-                  <button className="mini" title="Add an empty WorkDesk: no Todos, no branches" onClick={() => setAdding(true)}>+ Add</button>
-                  {sectionActions(live)}
-                </div>
-                {list(live)}
-              </SideSection>
-              {waiting.length > 0 && (
-                <SideSection title={`Waiting (${waiting.length})`} className="desks-section" open={shown.waiting} onToggle={togglePanel('waiting')}>
-                  {sectionRow(waiting)}
-                  {list(waiting)}
-                </SideSection>
-              )}
-              {reviewing.length > 0 && (
-                <SideSection
-                  title={`Pull requests (${reviewing.length})`}
-                  className="desks-section"
-                  open={shown.reviews}
-                  onToggle={togglePanel('reviews')}
-                >
-                  <button className={'section-entry' + (selection.kind === 'desk-prs' ? ' active' : '')} title="The pull requests in your WorkDesks, with their GitHub page" onClick={() => setSelection({ kind: 'desk-prs' })}>
-                    All pull requests in WorkDesks
-                  </button>
-                  {sectionRow(reviewing)}
-                  {list(reviewing)}
-                </SideSection>
-              )}
-              {closing.length > 0 && (
-                <SideSection title={`Can be cleared (${closing.length})`} className="desks-section" open={shown.closable} onToggle={togglePanel('closable')}>
-                  {sectionRow(closing)}
-                  {list(closing)}
-                </SideSection>
-              )}
-              {planned.length > 0 && (
-                <SideSection title={`Planned (${planned.length})`} className="desks-section" open={shown.planned} onToggle={togglePanel('planned')}>
-                  {list(planned)}
-                </SideSection>
-              )}
-              {postponed.length > 0 && (
-                <SideSection title={`Postponed (${postponed.length})`} className="desks-section" open={shown.postponed} onToggle={togglePanel('postponed')}>
-                  {sectionRow(postponed)}
-                  {list(postponed)}
-                </SideSection>
-              )}
-              {archived.length > 0 && (
-                <SideSection title={`Archive (${archived.length})`} className="desks-section" open={shown.archive} onToggle={togglePanel('archive')}>
-                  {list(archived)}
-                </SideSection>
-              )}
-            </>
-          )
-        })()}
+        {deskPanel('left', sideView, setSideView)}
         {panels && (
           <div className="side-bottom">
             <ActivityFeed desks={state.desks} open={panels.activity} onToggle={togglePanel('activity')} onOpen={selectDesk} />
@@ -838,7 +909,18 @@ export function App() {
             onPostpone={setPostponing}
             onBringBack={(id) => void run(() => window.workdesk.postponeDesk(id, null))}
           />}
-        {selection.kind === 'time' && <TimeView desks={state.desks} openDesk={selectDesk} scoped={pcfg.active !== 'all' && pcfg.profiles.length > 1} />}
+        {selection.kind === 'time' && (
+          <div className="work-page">
+            <div className="pipe-tabs work-tabs" role="tablist">
+              {(['day', 'week'] as const).map((t) => (
+                <button key={t} role="tab" aria-selected={selection.tab === t} className={'pipe-tab' + (selection.tab === t ? ' active' : '')} title={t === 'day' ? 'What was done on a day, per WorkDesk' : 'Time per day and WorkDesk, week by week'} onClick={() => (setTimeTab(t), setSelection({ kind: 'time', tab: t }))}>
+                  {t === 'day' ? 'Day' : 'Week'}
+                </button>
+              ))}
+            </div>
+            {selection.tab === 'day' ? <DayView desks={state.desks} todos={state.todos} openDesk={selectDesk} /> : <TimeView desks={state.desks} openDesk={selectDesk} scoped={pcfg.active !== 'all' && pcfg.profiles.length > 1} />}
+          </div>
+        )}
         {selection.kind === 'orchestrator' && <OrchestratorView state={state} openDesk={selectDesk} openTab={openTabInDesk} />}
         {selection.kind === 'settings' && <SettingsView section={selection.section} onSection={(section) => setSelection({ kind: 'settings', section })} />}
       </main>
@@ -852,21 +934,33 @@ export function App() {
           <FilesView key={pcfg.active} />
         </div>
       )}
-      <div className={'desk-layer' + (selection.kind === 'desk' ? ' on' : '')}>
+      <div className={'desk-layer' + (selection.kind === 'desk' ? ' on' : '') + (dual ? ' dual' : '')}>
         {full.desks
           .filter((d) => visited.includes(d.id) && !deleting.has(d.id))
-          .map((d) => (
-            <DeskView
-              key={d.id}
-              desk={d}
-              state={full}
-              run={run}
-              visible={selection.kind === 'desk' && selection.id === d.id}
-              onClear={() => setClearing(d.id)}
-              onCombine={() => setCombining(d.id)}
-            />
-          ))}
+          .map((d) => {
+            const focused = selection.kind === 'desk' && selection.id === d.id
+            const side = !dual ? undefined : sides.left === d.id ? 'left' : sides.right === d.id ? 'right' : undefined
+            return (
+              <DeskView
+                key={d.id}
+                desk={d}
+                state={full}
+                run={run}
+                visible={selection.kind === 'desk' && (dual ? !!side : focused)}
+                focused={focused}
+                side={side}
+                // working in the other half makes its WorkDesk the one the keys act on (and opens it, which reads its Signals)
+                onFocusDesk={() => selectDesk(d.id)}
+                onClear={() => setClearing(d.id)}
+                onCombine={() => setCombining(d.id)}
+              />
+            )
+          })}
+        {dual && (['left', 'right'] as const).filter((s) => !full.desks.some((d) => d.id === sides[s] && visited.includes(d.id) && !deleting.has(d.id))).map((s) => (
+          <div key={s} className={`desk-empty ${s}`}>Pick a WorkDesk in the {s} panel</div>
+        ))}
       </div>
+      {dual && <nav className="nav nav-right" aria-label="WorkDesks of the right half">{deskPanel('right', sideViewRight, setSideViewRight)}</nav>}
       {savingTemplate && (
         <SaveTemplateDialog deskId={savingTemplate} deskName={state.desks.find((d) => d.id === savingTemplate)?.name ?? ''} onClose={() => setSavingTemplate(undefined)} />
       )}
@@ -880,8 +974,36 @@ export function App() {
       {postponing && (
         <PostponeDialog
           name={state.desks.find((d) => d.id === postponing)?.name ?? ''}
+          running={state.desks.filter((d) => d.id === postponing && isRunning(d)).length}
           onCancel={() => setPostponing(undefined)}
-          onPick={(until) => (void run(() => window.workdesk.postponeDesk(postponing, until)), setPostponing(undefined))}
+          onPick={(until, park) => {
+            const id = postponing
+            setPostponing(undefined)
+            void (async () => {
+              await run(() => window.workdesk.postponeDesk(id, until))
+              if (park) await run(() => window.workdesk.parkDesk(id))
+            })()
+          }}
+        />
+      )}
+      {postponingAll && (
+        <PostponeDialog
+          name={`${postponingAll.length} WorkDesk${postponingAll.length === 1 ? '' : 's'}`}
+          running={state.desks.filter((d) => postponingAll.includes(d.id) && isRunning(d)).length}
+          parkName={(() => {
+            const r = state.desks.filter((d) => postponingAll.includes(d.id) && isRunning(d))
+            return r.length === 1 ? `“${r[0].name}”` : `the ${r.length} running WorkDesks`
+          })()}
+          onCancel={() => setPostponingAll(undefined)}
+          onPick={(until, park) => {
+            const ids = postponingAll
+            const parking = park ? state.desks.filter((d) => ids.includes(d.id) && isRunning(d)).map((d) => d.id) : []
+            setPostponingAll(undefined)
+            void (async () => {
+              for (const id of ids) await run(() => window.workdesk.postponeDesk(id, until))
+              for (const id of parking) await run(() => window.workdesk.parkDesk(id))
+            })()
+          }}
         />
       )}
       {parkingWaiting && <ParkAllDialog run={run} deskIds={parkingWaiting} onClose={() => setParkingWaiting(undefined)} />}
@@ -894,6 +1016,7 @@ export function App() {
           onConfirm={(deleteBranches) => {
             const id = clearing
             if (selection.kind === 'desk' && selection.id === id) setSelection({ kind: 'dashboard' })
+            setSides((s) => ({ left: s.left === id ? undefined : s.left, right: s.right === id ? undefined : s.right }))
             setDeleting((s) => new Set(s).add(id))
             setClearing(undefined)
             // the work goes on in main while you carry on; it is over when the WorkDesk is gone (or it failed, the error shows)

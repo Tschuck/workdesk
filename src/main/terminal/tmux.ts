@@ -11,6 +11,8 @@ export interface Tmux {
   /** create the session (with its first window) or just a new window in it */
   ensureWindow(session: string, window: string, cwd: string, command?: string, env?: Record<string, string>): Promise<void>
   killWindow(session: string, window: string): Promise<void>
+  /** move a window, with what runs in it, into another session (made when it is missing); false: there was no such window */
+  moveWindow(from: string, window: string, to: string): Promise<boolean>
   killSession(session: string): Promise<void>
   /** the process ids of the shells in a session (of one window only, when given) */
   panePids(session: string, window?: string): Promise<number[]>
@@ -99,6 +101,21 @@ export function createTmux(socket: string): Tmux {
     async killWindow(session, window) {
       await ok(['kill-window', '-t', `${session}:=${window}`])
     },
+    moveWindow: (from, window, to) =>
+      inTurn(to, async () => {
+        if (!(await hasWindow(from, window))) return false
+        if (await hasSession(to)) {
+          await tmux(['move-window', '-d', '-s', `${from}:=${window}`, '-t', `=${to}:`])
+        } else {
+          // a session cannot be made empty: it starts with a window of its own, which is dropped once the moved one is in
+          const starter = await tmux(['new-session', '-d', '-P', '-F', '#{window_id}', '-s', to, 'sleep 86400'])
+          await tmux(['move-window', '-d', '-s', `${from}:=${window}`, '-t', `=${to}:`])
+          await tmux(['kill-window', '-t', starter])
+          await tmux(['set-option', '-t', `=${to}:`, 'status', 'off'])
+          await sizeFollowsLatest(`=${to}:`)
+        }
+        return true
+      }),
     async panePids(session, window) {
       try {
         const out = await tmux(['list-panes', '-s', '-t', `=${session}`, '-F', '#{window_name}\t#{pane_pid}'])

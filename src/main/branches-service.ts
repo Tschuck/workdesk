@@ -1,6 +1,6 @@
 import { rm } from 'node:fs/promises'
 import type { AppState } from '../shared/api'
-import { restackSteps, ticketBranchName, type RestackStep } from './domain/stack'
+import { isTicketBranchName, restackSteps, ticketBranchName, type RestackStep } from './domain/stack'
 import { deskDir, worktreeDirName } from './projects/layout'
 import { deskNoteId } from './domain/desk-todos'
 import type { ProjectRegistry } from './projects/projects'
@@ -76,6 +76,8 @@ export interface StartItemsRequest {
   branches: BranchRef[]
   /** for a lone ticket: the Projects that get a branch named after it */
   projects: string[]
+  /** the name of that branch, as typed (`feature/OITA-1234-what-it-is-about`); missing: made from the ticket's key and title */
+  branch?: string
   /** check out the branches of Pull Requests */
   checkout: boolean
   /** only plan it: the WorkDesk is made but nothing is checked out or started */
@@ -143,7 +145,12 @@ export class BranchesService {
     }
     try {
       for (const b of existing) await add(b.project, b.branch)
-      if (ticketKey && projects.length > 0) for (const p of projects) await add(p, ticketBranchName(ticketKey))
+      if (ticketKey && projects.length > 0) {
+        const branch = req.branch?.trim() || ticketBranchName(ticketKey, tickets[0].title)
+        if (/\s|\.\.|[~^:?*[\\]|\.lock$|^[-/.]|[/.]$|@\{/.test(branch)) throw new Error(`"${branch}" is not a valid branch name`)
+        if (!isTicketBranchName(branch, ticketKey)) throw new Error(`The branch needs the ticket key and what it is about: feature/${ticketKey}-what-it-is-about`)
+        for (const p of projects) await add(p, branch)
+      }
       const reviews: NonNullable<WorkDesk['reviews']> = []
       for (const pr of reviewed) {
         const { owner, repo, number } = parsePrId(pr.id)

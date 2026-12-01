@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cycleDelta, recentDelta, decodeOsc52, isCopyKey, isTerminalReply, NEW_LINE, terminalKey, WORD_BACK, WORD_FORWARD, type KeyLike } from './terminal-keys'
+import { cycleDelta, droppedPaths, recentDelta, decodeOsc52, isCopyKey, isTerminalReply, NEW_LINE, terminalKey, WORD_BACK, WORD_FORWARD, type KeyLike } from './terminal-keys'
 
 const key = (over: Partial<KeyLike>): KeyLike => ({ type: 'keydown', key: 'Enter', shiftKey: false, ctrlKey: false, altKey: false, metaKey: false, ...over })
 
@@ -102,5 +102,18 @@ describe('the answers of the terminal itself', () => {
   })
   it('does not take what is typed', () => {
     for (const k of ['a', '\r', '\x1b', '\x1b[A', '\x1b[1;5C', '\x1bb', '\x1b[200~paste\x1b[201~', 'c']) expect(isTerminalReply(k)).toBe(false)
+  })
+})
+
+describe('files dropped on a terminal', () => {
+  it('types their paths, escaped for the shell, each followed by a space', () => {
+    expect(droppedPaths(['/Users/me/shot.png'])).toBe('/Users/me/shot.png ')
+    expect(droppedPaths(['/Users/me/My Shot (1).png', '/tmp/a&b'])).toBe('/Users/me/My\\ Shot\\ \\(1\\).png /tmp/a\\&b ')
+    expect(droppedPaths(["/tmp/it's"])).toBe("/tmp/it\\'s ")
+  })
+
+  it('leaves letters beyond ASCII alone and skips files without a path', () => {
+    expect(droppedPaths(['/Users/me/Übersicht.pdf', ''])).toBe('/Users/me/Übersicht.pdf ')
+    expect(droppedPaths([])).toBe('')
   })
 })

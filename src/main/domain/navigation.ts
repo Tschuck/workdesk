@@ -15,3 +15,17 @@ export function freezeOrder<T extends { id: string }>(current: readonly T[], fro
   const kept = frozenIds.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []))
   return [...kept, ...current.filter((d) => !frozenIds.includes(d.id))]
 }
+
+/** a half of the window with two WorkDesks side by side */
+export type Side = 'left' | 'right'
+export type Sides = Partial<Record<Side, string>>
+
+/**
+ * Side by side, which half a WorkDesk opens on: the one asked for (a panel opens on its own half), else the half it is on
+ * already, else the half the keys work in (`focused`). A WorkDesk is shown once: put on the other half, the two swap.
+ */
+export function placeOnSide(sides: Sides, id: string, side: Side | undefined, focused: string | undefined): Sides {
+  const at: Side = side ?? (sides.left === id ? 'left' : sides.right === id ? 'right' : focused !== undefined && sides.right === focused ? 'right' : 'left')
+  const other: Side = at === 'left' ? 'right' : 'left'
+  return { ...sides, [at]: id, [other]: sides[other] === id ? sides[at] : sides[other] }
+}

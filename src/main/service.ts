@@ -6,7 +6,7 @@ import * as todoOps from './domain/todos'
 import type { ArchivedTodo, DeskItem, Stage, Todo, TodoList, WorkDesk } from './domain/types'
 import { applyHookEvent, type HookEvent } from './domain/claude-events'
 import { activityAfter, activityKey, type ClaudeActivity } from './domain/claude-overview'
-import { matchCwd } from './domain/match'
+import { matchCwd, matchHook } from './domain/match'
 import { acknowledgeOnOpen, acknowledgePane, addSignal, markRead, oldestOpenSignal } from './domain/signal'
 import { moveBefore } from './domain/order'
 import { activate, park, postpone, reactivate } from './domain/presence'
@@ -28,6 +28,7 @@ import { ensureDeskFolder } from './projects/worktrees'
 import { ClaudeSessions } from './claude/sessions'
 import { writeDeskGuide } from './desk-guide'
 import { addRef, cleanRefInput, removeRef } from './domain/page-refs'
+import { dayKey } from './domain/time-tracking'
 import { describeDeskChange, type RecentEvent, describeSignal, describeTodoChanges, type DeskEvent, type NewEvent } from './domain/events'
 import type { Git } from './status/git'
 import { StatusRepos } from './status/status-repos'
@@ -666,9 +667,9 @@ export class WorkDeskService {
     this.updateSignals(deskId, (s) => addSignal(s, { id: randomUUID(), type, at: this.now(), paneId, message }), true)
   }
 
-  /** Route a Claude hook event to its WorkDesk by working directory. */
+  /** Route a Claude hook event to its WorkDesk: the one its terminal is in, else the one of its working directory. */
   async handleHook(e: HookEvent): Promise<void> {
-    let match = matchCwd(this.root, this.desks, e.cwd)
+    let match = matchHook(this.root, this.desks, e.cwd, e.tmuxSession)
     if (!match) {
       // Claude may report the symlink-resolved path (/private/var…): map it back under our root
       const [realCwd, realRoot] = await Promise.all([realpath(e.cwd).catch(() => e.cwd), realpath(this.root).catch(() => this.root)])
@@ -854,6 +855,12 @@ export class WorkDeskService {
     const n = Math.max(1, Math.min(limit, 50))
     const perDesk = await Promise.all(this.desks.map(async (d) => (await this.status.readEvents(d.id, n)).map((e): RecentEvent => ({ ...e, deskId: d.id, deskName: d.name }))))
     return perDesk.flat().sort((a, b) => b.at - a.at).slice(0, n)
+  }
+
+  /** The events of a day per WorkDesk (the log keeps the last 500 of each). */
+  async dayEvents(day: string): Promise<Record<string, DeskEvent[]>> {
+    const per = await Promise.all(this.desks.map(async (d) => [d.id, (await this.status.readEvents(d.id, 500)).filter((e) => dayKey(e.at) === day)] as const))
+    return Object.fromEntries(per.filter(([, e]) => e.length > 0))
   }
 
   /** The newest entries of a WorkDesk's event log, newest first. */

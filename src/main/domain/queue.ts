@@ -3,6 +3,7 @@ import { deskChecklist } from './desk-todos'
 import { sidebarOrder } from './order'
 import { isPostponed } from './postpone'
 import { openSignals } from './signal'
+import { dayKey } from './time-tracking'
 import type { Signal, Todo, WorkDesk } from './types'
 
 /** What the Queue knows of a Claude session: from the Claude overview (the hooks). */
@@ -19,10 +20,16 @@ export type QueueEntry = { key: string; needsYou: boolean } & (
 export interface QueueGroup {
   desk: WorkDesk
   entries: QueueEntry[]
+  /** the desk checklist: the open Todos and those ticked today (the next open one is the step entry) */
+  checklist: Todo[]
+  /** Todos of it ticked today */
+  doneToday: number
   /** put back with Later */
   skipped: boolean
   /** nothing needs you, a Claude works in it: it waits at the end */
   busy: boolean
+  /** nothing left in it, but Todos ticked today: shown at the very end, for the progress */
+  done: boolean
 }
 
 export interface QueueInput {
@@ -61,18 +68,23 @@ function entriesOf(desk: WorkDesk, todos: readonly Todo[], sessions: readonly Qu
 /**
  * The Queue: per WorkDesk what is there for you (Claude sessions, Signals, the next Todo), in the order of the left panel, then the
  * WorkDesks put back with Later (the first put back first), then the ones where only a Claude works. Archived, postponed and clearable
- * WorkDesks are left out, and those with nothing in them.
+ * WorkDesks are left out, and those with nothing in them; one with nothing left but Todos ticked today comes last, for the progress.
  */
 export function queue(desks: readonly WorkDesk[], todos: readonly Todo[], now: number, input: QueueInput = {}): QueueGroup[] {
   const groups = sidebarOrder(desks, input.closable).flatMap(({ desk }): QueueGroup[] => {
     if (desk.archived || input.closable?.has(desk.id) || isPostponed(desk, now)) return []
     const entries = entriesOf(desk, todos, input.sessions ?? [])
-    if (entries.length === 0) return []
+    const today = dayKey(now)
+    // older ticked ones are left out: a WorkDesk goes on over days, the list shows what today brought
+    const checklist = deskChecklist(desk, todos).filter((t) => !t.resolved || (t.resolvedAt !== undefined && dayKey(t.resolvedAt) === today))
+    const doneToday = checklist.filter((t) => t.resolved).length
+    if (entries.length === 0 && doneToday === 0) return []
     const at = input.skippedAt?.[desk.id]
     const newest = Math.max(0, ...openSignals(desk).map((s) => s.at))
-    return [{ desk, entries, skipped: at !== undefined && !(newest > at), busy: !entries.some((e) => e.needsYou) }]
+    const done = entries.length === 0
+    return [{ desk, entries, checklist, doneToday, skipped: !done && at !== undefined && !(newest > at), busy: !done && !entries.some((e) => e.needsYou), done }]
   })
-  const rank = (g: QueueGroup) => (g.busy ? 2 : g.skipped ? 1 : 0)
+  const rank = (g: QueueGroup) => (g.done ? 3 : g.busy ? 2 : g.skipped ? 1 : 0)
   return groups
     .map((g, i) => ({ g, i }))
     .sort((a, b) => rank(a.g) - rank(b.g) || (rank(a.g) === 1 ? input.skippedAt![a.g.desk.id] - input.skippedAt![b.g.desk.id] : 0) || a.i - b.i)

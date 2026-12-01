@@ -21,6 +21,7 @@ describe('workdesk CLI arguments', () => {
     expect(parseControl(['review', 'reopen', 'c1'])).toEqual({ control: 'review.resolve', args: { id: 'c1', resolved: false } })
     expect(parseControl(['review', 'resolve'])).toMatchObject({ error: expect.stringContaining('id') })
     expect(parseControl(['pr', 'add', 'https://github.com/o/r/pull/7', '--title', 'Fix it'])).toEqual({ control: 'pr.add', args: { pr: 'https://github.com/o/r/pull/7', title: 'Fix it' } })
+    expect(parseControl(['pr', 'add', 'o/r#7', '--review'])).toEqual({ control: 'pr.add', args: { pr: 'o/r#7', role: 'review' } })
     expect(parseControl(['pr', 'add'])).toMatchObject({ error: expect.stringContaining('Missing') })
     expect(parseControl(['review', 'comment', 'a.ts', '12', 'rename', 'this'])).toEqual({ control: 'review.comment', args: { file: 'a.ts', line: 12, text: 'rename this' } })
   })

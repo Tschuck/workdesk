@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { injectBrowserAction } from 'electron-chrome-extensions/browser-action'
 import { IPC, type WorkDeskApi } from '../shared/api'
 
@@ -64,6 +64,7 @@ const api: WorkDeskApi = {
     return () => ipcRenderer.off(IPC.pinnedTabsChanged, h)
   },
   duplicateTab: (d, t) => ipcRenderer.invoke(IPC.duplicateTab, d, t),
+  moveTabToDesk: (d, t, target) => ipcRenderer.invoke(IPC.moveTabToDesk, d, t, target),
   movePaneBeside: (d, from, p, to, target, dir, before) => ipcRenderer.invoke(IPC.movePaneBeside, d, from, p, to, target, dir, before),
   mergeTab: (d, from, to, p, dir, before) => ipcRenderer.invoke(IPC.mergeTab, d, from, to, p, dir, before),
   movePane: (d, t, p, to) => ipcRenderer.invoke(IPC.movePane, d, t, p, to),
@@ -76,6 +77,7 @@ const api: WorkDeskApi = {
   setupFacts: () => ipcRenderer.invoke(IPC.setupFacts),
   recentEvents: (limit) => ipcRenderer.invoke(IPC.recentEvents, limit),
   deskEvents: (d, limit) => ipcRenderer.invoke(IPC.deskEvents, d, limit),
+  dayEvents: (day) => ipcRenderer.invoke(IPC.dayEvents, day),
   prsList: (m) => ipcRenderer.invoke(IPC.prsList, m),
   prsAddRepo: (r) => ipcRenderer.invoke(IPC.prsAddRepo, r),
   prsRemoveRepo: (r) => ipcRenderer.invoke(IPC.prsRemoveRepo, r),
@@ -87,6 +89,7 @@ const api: WorkDeskApi = {
   panelsGet: () => ipcRenderer.invoke(IPC.panelsGet),
   panelsSet: (patch) => ipcRenderer.invoke(IPC.panelsSet, patch),
   writeClipboard: (text) => ipcRenderer.invoke(IPC.writeClipboard, text),
+  pathForFile: (f) => webUtils.getPathForFile(f),
   codeThemes: () => ipcRenderer.invoke(IPC.codeThemes),
   codeFont: () => ipcRenderer.invoke(IPC.codeFont),
   codeTheme: (id) => ipcRenderer.invoke(IPC.codeTheme, id),
@@ -138,6 +141,8 @@ const api: WorkDeskApi = {
   historySet: (on) => ipcRenderer.invoke(IPC.historySet, on),
   historyClear: () => ipcRenderer.invoke(IPC.historyClear),
   certificateInfo: (url) => ipcRenderer.invoke(IPC.certificateInfo, url),
+  certificateTrust: (url) => ipcRenderer.invoke(IPC.certificateTrust, url),
+  certificateUntrust: (host) => ipcRenderer.invoke(IPC.certificateUntrust, host),
   filesRoots: (d) => ipcRenderer.invoke(IPC.filesRoots, d),
   filesList: (d, r) => ipcRenderer.invoke(IPC.filesList, d, r),
   filesEmptyFolders: (d, r) => ipcRenderer.invoke(IPC.filesEmptyFolders, d, r),
@@ -165,6 +170,11 @@ const api: WorkDeskApi = {
   gitCommit: (d, r, m) => ipcRenderer.invoke(IPC.gitCommit, d, r, m),
   diagnosticsCheck: (d, r) => ipcRenderer.invoke(IPC.diagnosticsCheck, d, r),
   reviewState: (d, r) => ipcRenderer.invoke(IPC.reviewState, d, r),
+  reviewThreads: (d, r) => ipcRenderer.invoke(IPC.reviewThreads, d, r),
+  reviewSendComment: (d, r, i) => ipcRenderer.invoke(IPC.reviewSendComment, d, r, i),
+  reviewReply: (d, r, t, b) => ipcRenderer.invoke(IPC.reviewReply, d, r, t, b),
+  reviewEditRemote: (d, r, c, b) => ipcRenderer.invoke(IPC.reviewEditRemote, d, r, c, b),
+  reviewCommentSession: (d, r, i) => ipcRenderer.invoke(IPC.reviewCommentSession, d, r, i),
   reviewBranches: (d, r) => ipcRenderer.invoke(IPC.reviewBranches, d, r),
   reviewCommits: (d, r) => ipcRenderer.invoke(IPC.reviewCommits, d, r),
   reviewPresets: (d) => ipcRenderer.invoke(IPC.reviewPresets, d),
@@ -203,6 +213,7 @@ const api: WorkDeskApi = {
   setEnvSetup: (n, c) => ipcRenderer.invoke(IPC.setEnvSetup, n, c),
   setCheckoutCommands: (n, c) => ipcRenderer.invoke(IPC.setCheckoutCommands, n, c),
   setSharedEnv: (n, on) => ipcRenderer.invoke(IPC.setSharedEnv, n, on),
+  setAutoReviewDesks: (n, on) => ipcRenderer.invoke(IPC.setAutoReviewDesks, n, on),
   onLayoutChanged: (l) => {
     const h = (_e: unknown, d: string) => l(d)
     ipcRenderer.on(IPC.layoutChanged, h)

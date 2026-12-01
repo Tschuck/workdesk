@@ -30,3 +30,17 @@
 .time-box-rows li.today .time-box-label { color: var(--fg-bright); }
 .time-box-value { text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .time-box-rows li.today .time-box-value { color: var(--fg-bright); }
+
+/* the Day page */
+.day-page h3 { margin: 18px 0 6px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: rgb(var(--fg-rgb) / .45); }
+.day-done, .day-lines { list-style: none; margin: 0; padding: 0; }
+.day-done li, .day-lines li { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 13px; border-bottom: 1px solid rgb(var(--fg-rgb) / .05); }
+.day-tick { flex: none; display: inline-flex; width: 14px; color: var(--green); }
+.day-tick svg { width: 12px; height: 12px; }
+.day-title { flex: 1; min-width: 0; color: var(--fg-bright); }
+.day-where { color: var(--dim); font-size: 12px; white-space: nowrap; }
+.day-at { color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.day-desk { border: 1px solid var(--line); padding: 8px 12px; margin-bottom: 10px; }
+.day-desk-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 4px; font-weight: 600; }
+.day-lines li:not(.done) .day-title { color: rgb(var(--fg-rgb) / .7); }
+.day-lines li:last-child, .day-done li:last-child { border-bottom: none; }

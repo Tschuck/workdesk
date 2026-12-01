@@ -80,3 +80,13 @@ export function decodeOsc52(data: string): string | undefined {
  * a mode report (`ESC [ ? 2026 ; 2 $ y`), a colour (`ESC ] 11 ; rgb:… ESC \`). Typed keys never look like this.
  */
 export const isTerminalReply = (data: string): boolean => /^\x1b\[[?>][\d;]*c$/.test(data) || /^\x1b\[\??[\d;]+\$y$/.test(data) || /^\x1b\]1[012];[^\x07\x1b]*(\x07|\x1b\\)$/.test(data)
+
+/**
+ * Files dropped on a terminal are typed as their paths, escaped for the shell the way Terminal.app does it
+ * (`/a/my\ file.png`), one after the other with a space; Claude takes a dropped image path as an image.
+ */
+export const droppedPaths = (paths: string[]): string =>
+  paths
+    .filter(Boolean)
+    .map((p) => p.replace(/[^\p{L}\p{N}_\-.,/:@%+=~]/gu, (c) => '\\' + c) + ' ')
+    .join('')

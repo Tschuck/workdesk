@@ -10,7 +10,7 @@ const LEVELS: { level: BlockLevel; title: string; text: string }[] = [
   { level: 'trackers', title: 'Block trackers', text: 'Requests to known trackers are cancelled before they are sent (EasyPrivacy).' },
   { level: 'ads', title: 'Block trackers and ads', text: 'Trackers and ads are cancelled (EasyList, EasyPrivacy, Fanboy Annoyances, Peter Lowe).' }
 ]
-const WHAT = { camera: 'camera', microphone: 'microphone', screen: 'screen' } as const
+const WHAT = { camera: 'camera', microphone: 'microphone', screen: 'screen', apps: 'open apps' } as const
 
 /** The browser sessions config, loaded when the panel opens and saved as a whole. */
 function useSessionsConfig() {
@@ -64,15 +64,15 @@ export function TrackerBlockingPanel() {
   )
 }
 
-/** Settings → Browser → Security: the sites that may use camera, microphone and screen sharing. */
+/** Settings → Browser → Security: the sites that may use camera, microphone and screen sharing, or open apps. */
 export function SitePermissionsPanel() {
   const api = window.workdesk
   const [grants, setGrants] = useState<Grant[]>([])
   useEffect(() => void api.pagePermissionsList().then(setGrants), [api])
   return (
     <section>
-      <h2>Camera, microphone and screen</h2>
-      <p className="hint">A site asks the first time it wants them (for a meeting, say). What you allow is kept per site, here you can take it back.</p>
+      <h2>Camera, microphone, screen and apps</h2>
+      <p className="hint">A site asks the first time it wants them (for a meeting, or to hand a sign-in to the Slack app). What you allow is kept per site, here you can take it back.</p>
       {grants.length === 0 ? <p className="empty">No site is allowed yet.</p> : grants.map((g) => (
         <div key={g.origin + g.permission} className="pr-row">
           <span className="pr-title">{g.origin}</span>

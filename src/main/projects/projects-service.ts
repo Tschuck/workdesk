@@ -104,6 +104,11 @@ export class ProjectsService {
     return this.list()
   }
 
+  async setAutoReviewDesks(name: string, on: boolean): Promise<ProjectInfo[]> {
+    await this.registry.setAutoReviewDesks(name, on)
+    return this.list()
+  }
+
   private branch(deskId: string, project: string, branch: string): BranchWorktree {
     const desk = this.service.getState().desks.find((d) => d.id === deskId)
     const wt = desk?.branches.find((b) => b.project === project && b.branch === branch)

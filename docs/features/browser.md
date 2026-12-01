@@ -14,7 +14,7 @@ They are Electron web views, not a full browser. Treat them as a convenient brow
 
 - A tab is named after its page title until you rename it (double-click, or *Set tab alias…*). The alias only changes the name the tab is listed under. The tab shows the page's icon (a globe without one; the host stands in for a missing title).
 - Pages and terminals **stay alive** when you switch tabs or WorkDesks.
-- A thin progress bar runs under the address bar while a page loads. The **lock** left of the address shows how the page was reached (secure, plain http, a local address, or a certificate problem); click it for the certificate (issued to / by, validity, SHA-256). A page whose certificate is refused is not loaded, and there is no way around it.
+- A thin progress bar runs under the address bar while a page loads. The **lock** left of the address shows how the page was reached (secure, plain http, a local address, or a certificate problem); click it for the certificate (issued to / by, validity, SHA-256). A page whose certificate is refused is not loaded. The one exception is an address on your own network (a router such as the Fritz!Box at `192.168.178.1`, a NAS; private and link-local addresses, `localhost`, `.local`, `.lan`, `.home.arpa`, `.internal`, `fritz.box`): there the error page offers *Trust this certificate and open*, which trusts that exact certificate (by its SHA-256) for that address from then on. The lock then shows 🔐, and its popup has *Stop trusting*. A different certificate on that address is refused again, and a public site can never be trusted this way. Trusted certificates are kept in `trusted-certificates.json` in the app's data folder.
 - `⌘F` searches in the page, `⌘R` reloads the page (never the app), and the back / forward buttons of a mouse work.
 - **Right-click a tab:** *Duplicate*, *Hibernate*, *Pin*, *Set tab alias…*. A hibernated page is unloaded to free memory, the tab stays dimmed and loads again on *Wake up*, also after a restart.
 - **Right-click a page:** Back, Forward, Reload, *Open link in new tab*, *Copy link address*, Copy / Cut / Paste, *Copy URL as Markdown link* (`[title](url)`), *Attach to \<WorkDesk\>*, *Attach to a Todo…*, *Inspect*.
@@ -64,9 +64,9 @@ By default **every site has a session of its own** (cookies, logins): `github.co
 - **A page sent to another session by a link** says so in a bar above it, with a button to keep that host in the session the page came from. Sign-in flows that hop between sites still work, but pop-ups that talk to each other across sessions do not.
 - *Sign out everywhere* deletes the cookies of a session.
 
-### Camera, microphone, screen sharing
+### Camera, microphone, screen sharing, opening apps
 
-A site asks before it may use them (and macOS asks its own question the first time). *Allow* is kept per site. The **site settings icon** in the address bar allows or takes back these for the open site without waiting for a question, and *Settings → Browser → Sessions* lists the sites to take it back from. Other permissions (location, notifications) are refused.
+A site asks before it may use them, or before a link of it opens an app (the Slack sign-in hands the login to the Slack app with a `slack://` link; Zoom and Teams links do the same) (and macOS asks its own question the first time). *Allow* is kept per site. The **site settings icon** in the address bar allows or takes back these for the open site without waiting for a question, and *Settings → Browser → Sessions* lists the sites to take it back from. Other permissions (location, notifications) are refused.
 
 ## Blocking
 
@@ -83,7 +83,7 @@ Only part of Chrome's extension API exists in Electron. Content-script extension
 ## Security
 
 - **Isolated:** a page has no Node access and no preload script, so it cannot reach the app, its IPC, your files or your tokens. Pages run in their own session, separate from the app. Only `https:` links are handed to the system browser, and the app window itself never navigates to a web page.
-- **Denied and asked:** pages get no location or notifications (only copying to the clipboard and fullscreen). Camera, microphone and screen sharing are asked per site, only for secure pages, and refused without a question otherwise. A page that checks first (Google Meet does) is told it may ask.
+- **Denied and asked:** pages get no location or notifications (only copying to the clipboard and fullscreen). Camera, microphone, screen sharing and links that open an app (`slack://`, never `file:` or `javascript:`) are asked per site, only for secure pages, and refused without a question otherwise. A page that checks first (Google Meet does) is told it may ask.
 - **Shared:** by default a page never sees the cookies of another site. Pages of the domains of one rule share a session, and with the default switched off all other sites share one. Installed extensions run in every session.
 - **Extensions see every page.** Install from the Chrome Web Store only what you would install in Chrome, and remove what you do not use.
 - **Missing:** no safe-browsing or phishing warnings, no download warnings, and `file:` addresses are accepted. Security fixes of the web engine come with the Electron version of the app, so update it from time to time.

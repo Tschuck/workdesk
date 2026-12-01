@@ -15,6 +15,8 @@ export interface Project {
   checkoutCommands?: string[]
   /** the stored `.env` files are linked into every new Branch of it; off: a new Branch starts without them (the `env` button still links them). Not set = on */
   sharedEnv?: boolean
+  /** a pull request of its repository that you are asked to review gets a review WorkDesk by itself, at the next check of the pull requests */
+  autoReviewDesks?: boolean
   /** the Profile it is listed under; none = Profile #1 */
   profileId?: string
 }
@@ -137,6 +139,12 @@ export class ProjectRegistry {
     const all = await this.list()
     if (!all.some((p) => p.name === name)) throw new Error(`Unknown Project ${name}`)
     await this.write(all.map((p) => (p.name === name ? { ...p, sharedEnv: on } : p)))
+  }
+
+  async setAutoReviewDesks(name: string, on: boolean): Promise<void> {
+    const all = await this.list()
+    if (!all.some((p) => p.name === name)) throw new Error(`Unknown Project ${name}`)
+    await this.write(all.map((p) => (p.name === name ? { ...p, autoReviewDesks: on } : p)))
   }
 
   private async assertFree(name: string): Promise<void> {

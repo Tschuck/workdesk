@@ -126,6 +126,17 @@ describe('Claude sessions', () => {
     expect(await s.resumeCommand('d', 'p2')).toBe(`cd '/x' 2>/dev/null; CLAUDE_CONFIG_DIR='/home/o'\\''neil/.claude' claude --resume 'sess-2'; exec "$SHELL"`)
     expect((await s.list('d')).map((x) => x.sessionId)).toEqual(['sess-2', 'sess-3'])
   })
+
+  it('moves the sessions of a moved Tab to the other WorkDesk, where they are resumed', async () => {
+    const s = new ClaudeSessions(tmp)
+    await s.record('a', { sessionId: 'sess-1', paneId: 'p1', cwd: '/a/api' })
+    await s.record('a', { sessionId: 'sess-2', paneId: 'p2', cwd: '/a/web' })
+    await s.move('a', 'b', ['p1'])
+    expect((await s.list('a')).map((x) => x.sessionId)).toEqual(['sess-2'])
+    expect(await s.resumeCommand('b', 'p1')).toBe(`cd '/a/api' 2>/dev/null; claude --resume 'sess-1'; exec "$SHELL"`)
+    await s.move('a', 'b', ['nope'])
+    expect(await s.list('a')).toHaveLength(1)
+  })
 })
 
 describe('Claude config registry', () => {

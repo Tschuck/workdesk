@@ -1,6 +1,7 @@
 import { deriveReviewState, isDepUpdate, prReadiness, READINESS_LABEL, reviewVerdicts, type BranchPrStatus, type Mergeable, type PrItem, type PrTodoState } from '../../domain/prs'
 import type { CiState, PrSnapshot } from '../../domain/types'
 import type { Candidate } from '../source'
+import { parseThreads, THREADS_QUERY, type PrThreads } from '../../domain/pr-threads'
 
 /** GET a GitHub REST path and return the parsed JSON. */
 export type Transport = (path: string) => Promise<unknown>
@@ -430,6 +431,17 @@ export class GithubApi {
       fromFork: !pr.head.repo || pr.head.repo.full_name !== pr.base.repo.full_name,
       cloneUrl: pr.base.repo.clone_url
     }
+  }
+
+  /** the review threads of a pull request, with your pending review */
+  async prThreads(owner: string, repo: string, number: number): Promise<PrThreads> {
+    return parseThreads(await this.mutate(THREADS_QUERY, { owner, repo, number }), owner, repo, number)
+  }
+
+  /** a GraphQL call that changes something (a reply, an edit, a draft review) */
+  async mutate(query: string, variables: Record<string, string | number>): Promise<unknown> {
+    if (!this.graphql) throw new Error('GraphQL is not available for this login')
+    return this.graphql(query, variables)
   }
 
   async snapshot(owner: string, repo: string, number: number, me: string): Promise<PrSnapshot> {

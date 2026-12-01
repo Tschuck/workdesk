@@ -2,7 +2,8 @@ import { useCallback, useState, type ReactNode } from 'react'
 import type { AppState } from '../shared/api'
 import type { BranchRow } from '../main/branches-service'
 import type { WorkDesk } from '../main/domain/types'
-import { claimedKeys, deskItemOf, prItem, ticketItem, type WorkItem } from '../main/domain/work-items'
+import { claimedKeys, deskItemOf, itemKey, prItem, ticketItem, type WorkItem } from '../main/domain/work-items'
+import { parsePrRef } from '../main/domain/desk-prs'
 import { Spinner } from './Spinner'
 
 const clean = (e: Error) => e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
@@ -70,6 +71,8 @@ export function AddItemModal({ desk, state, run, onClose }: Props) {
   const [title, setTitle] = useState('')
   const [existing, setExisting] = useState('')
   const [filter, setFilter] = useState('')
+  const [link, setLink] = useState('')
+  const linked = parsePrRef(link)
   const free = state.todos.filter((t) => !t.deskId && !t.resolved)
   const taken = claimedKeys(state.desks)
 
@@ -125,6 +128,21 @@ export function AddItemModal({ desk, state, run, onClose }: Props) {
             </button>
           </div>
         </div>
+
+        <form
+          className="field"
+          onSubmit={(e) => {
+            e.preventDefault()
+            // the lists below only hold your own and the review-requested ones; a review you sent takes it off GitHub's list
+            if (linked) void run(() => api.deskAddItem(desk.id, { kind: 'pr', id: linked.id, title: linked.id, url: linked.url, role: 'review' })).then(() => setLink(''))
+          }}
+        >
+          <span>Pull request by link</span>
+          <div className="add">
+            <input placeholder="https://github.com/owner/repo/pull/12 or owner/repo#12" value={link} spellCheck={false} onChange={(e) => setLink(e.target.value)} />
+            <button type="submit" disabled={!linked || taken.has(itemKey('pr', linked.id))} title={linked && taken.has(itemKey('pr', linked.id)) ? 'A WorkDesk has it already' : undefined}>Add</button>
+          </div>
+        </form>
 
         <Lazy title="Pull requests" load={loadPrs}>
           {(items) => <ItemRows items={items.filter((i) => !taken.has(i.key))} onAdd={addItem} />}

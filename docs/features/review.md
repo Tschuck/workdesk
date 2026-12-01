@@ -35,6 +35,19 @@ Comments live where the *Local Review* VS Code extension keeps them: `.review/co
 
 The **Comments** tab lists all of them (open one in the diff, edit, delete, *Clear all*) and has *Copy as markdown* (one `## [ ] path:line` heading per comment, after a `Base \`branch\`` line). Only the branches in the branch scope are listed.
 
+### Comments on GitHub and a Claude per comment
+
+When the branch has an open pull request, the **Comments** tab reads its review threads (on opening, and with *Reload GitHub*):
+
+- Each comment shows whether it is **only here** (a screen) or **on the pull request too** (two rings). It counts as on the pull request when it was sent from here, or when a thread you started is on the same path and line.
+- A comment on the pull request shows its thread under it. When the first comment on GitHub has the same text as the one here, it is shown once, and editing it here changes it on GitHub too. Your own comments in the thread can be edited (*Save on GitHub*), and *+ Reply* adds a reply.
+- A row shows the file name and line, then its folder, dimmed. ✓ (resolve) and the Claude button show on hover, the rest (Edit, Send to PR, Delete) is in ⋯ and on right-click. A comment with a Claude session shows what it does under its name, with a coloured dot.
+- *Send to PR* puts a comment only here on the pull request, on its line. That works only for a line of the pull request's diff.
+- Threads that belong to no comment here (answers and comments of others) are listed after the comments, with *+ Reply* as well.
+- Everything sent, replied or added goes into **your pending review** (shown as *draft*), which is made when there is none. Nobody sees it until you submit the review on GitHub. Edits of comments already submitted change them on GitHub at once.
+
+**Claude** on a comment starts a Claude of its own for it, in a Tab of its own named after the file and line. It is told that one comment (with its GitHub conversation), not to commit, and to tick the comment off with `workdesk review resolve <id>` when done. The session is shown in a third column, right of the diff (*Hide* only hides it). A click on a comment shows its session again, and the comment shows what its Claude does (works, waits for you, finished). **Address all with Claude** gives every open comment its Claude at once (one that has a session keeps it). They all work in the same Branch folder, side by side, so two of them can touch the same file.
+
 Right-click a line in the editor or the diff → *Copy Relative Path* copies `path:line` of that line (*Copy Path* is the full path).
 
 ## Working tree

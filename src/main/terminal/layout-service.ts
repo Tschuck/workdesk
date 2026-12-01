@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import * as layoutOps from '../domain/layout'
 import type { DeskLayout, PaneTab, SplitDirection } from '../domain/layout'
@@ -248,6 +248,16 @@ export class LayoutService {
     return this.save(deskId, next)
   }
 
+  /** Move a Tab to another WorkDesk, its terminals with it (they keep running); the Panes whose terminals were running are returned. */
+  async moveTabToDesk(fromDeskId: string, tabId: string, toDeskId: string): Promise<{ layout: DeskLayout; panes: string[]; moved: string[] }> {
+    if (fromDeskId === toDeskId) throw new Error('Pick another WorkDesk')
+    const r = layoutOps.moveTabToDesk(await this.get(fromDeskId), await this.get(toDeskId), tabId)
+    const moved: string[] = []
+    for (const paneId of r.terminals) if (await this.terminals.movePane(fromDeskId, toDeskId, paneId)) moved.push(paneId)
+    await this.save(toDeskId, r.to)
+    return { layout: await this.save(fromDeskId, r.from), panes: r.terminals, moved }
+  }
+
   private tab(layout: DeskLayout, tabId: string) {
     const tab = layout.tabs.find((t) => t.id === tabId)
     if (!tab) throw new Error(`Unknown Tab ${tabId}`)
@@ -273,7 +283,10 @@ export class LayoutService {
   private async save(deskId: string, layout: DeskLayout): Promise<DeskLayout> {
     const file = deskStateFile(this.root, deskId)
     await mkdir(dirname(file), { recursive: true })
-    await writeFile(file, JSON.stringify({ layout } satisfies DeskState, null, 2) + '\n')
+    // a temp file then a rename: two saves at once each replace the whole file, and never leave the tail of a longer one behind
+    const tmp = `${file}.${randomUUID()}.tmp`
+    await writeFile(tmp, JSON.stringify({ layout } satisfies DeskState, null, 2) + '\n')
+    await rename(tmp, file)
     this.cache.set(deskId, layout)
     const pins = JSON.stringify(layoutOps.pinnedTabs(layout))
     if (this.pinsSeen.get(deskId) !== pins) {

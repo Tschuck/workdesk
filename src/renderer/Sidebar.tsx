@@ -170,7 +170,7 @@ export function Sidebar({ desks, numbering, pins, onOpenPinned, activeId, onSele
               ? { label: 'Start again (wake it up)', onClick: () => onStart(menuDesk.id) }
               : { label: 'Pause (park)', onClick: () => onPark(menuDesk.id) },
           menuDesk.archived ? { label: 'Move to Working', onClick: () => onArchive(menuDesk.id, false) } : { label: 'Archive', onClick: () => onArchive(menuDesk.id, true) },
-          isPostponed(menuDesk) ? { label: 'Bring back now', onClick: () => onBringBack(menuDesk.id) } : { label: 'Postpone…', onClick: () => onPostpone(menuDesk.id) },
+          ...(isPostponed(menuDesk) ? [{ label: 'Bring back now', onClick: () => onBringBack(menuDesk.id) }, { label: 'Postpone again…', onClick: () => onPostpone(menuDesk.id) }] : [{ label: 'Postpone…', onClick: () => onPostpone(menuDesk.id) }]),
           unread > 0 ? { label: `Mark as read (${unread})`, onClick: () => onMarkRead(menuDesk.id) } : { label: 'Mark as unread', onClick: () => onMarkUnread(menuDesk.id) },
           ...(closable?.has(menuDesk.id) ? [{ label: 'Clear this WorkDesk…', onClick: () => onClear(menuDesk.id) }] : []),
           { label: 'Combine with another WorkDesk…', onClick: () => onCombine(menuDesk.id) },

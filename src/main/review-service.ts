@@ -20,6 +20,7 @@ import {
   type ReviewEntry,
   type ReviewNote
 } from './domain/local-review'
+import { LINKS_FILE, parseLinks, serializeLinks, type ReviewLinks } from './domain/pr-threads'
 import { makePreset, parseStoredPresets, presetsFor, withoutPreset, withPreset, type ReviewPreset } from './domain/review-presets'
 import type { FilesService } from './files'
 import { gitMessage, type HeadFile } from './git-service'
@@ -222,6 +223,23 @@ export class ReviewService {
     if (updated === null) return
     mkdirSync(dirname(exclude), { recursive: true })
     writeFileSync(exclude, updated)
+  }
+
+  /** the GitHub thread and the Claude session of each comment, kept by WorkDesk next to the shared comments file */
+  links(deskId: string, rootPath: string): ReviewLinks {
+    const file = join(this.repo(deskId, rootPath), COMMENTS_DIR, LINKS_FILE)
+    return parseLinks(existsSync(file) ? readFileSync(file, 'utf8') : '')
+  }
+
+  async setLink<K extends keyof ReviewLinks>(deskId: string, rootPath: string, kind: K, commentId: string, value: ReviewLinks[K][string] | undefined): Promise<ReviewLinks> {
+    const repo = this.repo(deskId, rootPath)
+    const links = this.links(deskId, rootPath)
+    const next = { ...links, [kind]: { ...links[kind] } }
+    if (value === undefined) delete next[kind][commentId]
+    else next[kind][commentId] = value
+    await this.ensureDir(repo)
+    writeFileSync(join(repo, COMMENTS_DIR, LINKS_FILE), serializeLinks(next))
+    return next
   }
 
   private async persist(_deskId: string, repo: string, comments: ReviewComment[]): Promise<void> {

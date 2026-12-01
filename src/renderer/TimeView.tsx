@@ -21,7 +21,6 @@ export function TimeView({ desks, openDesk, scoped }: { desks: { id: string; nam
   return (
     <section className="time-page">
       <div className="time-head">
-        <h2>Time</h2>
         <span className="time-nav">
           <button aria-label="The week before" title="The week before" onClick={() => setOffset(offset - 1)}>◀</button>
           <strong>{label}</strong>

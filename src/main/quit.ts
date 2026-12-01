@@ -1,12 +1,15 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
+import { REVIEW_GROUPS, type ReviewGroup } from './domain/review'
 import type { RunningSummary } from './terminal/tmux-admin'
 
 /** What to do with the terminals when the app quits. */
 export type QuitBehavior = 'ask' | 'keep' | 'stop'
 
 /** Which parts at the bottom of the left panel are open; a closed one stops what it watches. */
-export interface SidebarPanels {
+export type SidebarPanels = PanelParts & Record<`review-${ReviewGroup}`, boolean>
+
+interface PanelParts {
   activity: boolean
   claude: boolean
   performance: boolean
@@ -16,12 +19,12 @@ export interface SidebarPanels {
   planned: boolean
   postponed: boolean
   closable: boolean
-  /** WorkDesks for pull requests of colleagues */
-  reviews: boolean
   archive: boolean
 }
 
-export const OPEN_PANELS: SidebarPanels = { activity: true, claude: true, performance: true, desks: true, waiting: true, planned: true, postponed: false, closable: true, reviews: true, archive: false }
+/** the sections of the WorkDesks for pull requests of colleagues, one per status: all open */
+export const REVIEW_PANELS = Object.fromEntries(REVIEW_GROUPS.map((g) => [`review-${g.id}`, true])) as Record<`review-${ReviewGroup}`, boolean>
+export const OPEN_PANELS: SidebarPanels = { activity: true, claude: true, performance: true, desks: true, waiting: true, planned: true, postponed: false, closable: true, archive: false, ...REVIEW_PANELS }
 
 export interface AppSettings {
   quit: QuitBehavior

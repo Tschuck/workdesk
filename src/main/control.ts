@@ -1,6 +1,6 @@
 import { realpath } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { matchCwd } from './domain/match'
+import { matchHook } from './domain/match'
 import { filterByPreset, type ReviewPreset } from './domain/review-presets'
 import type { DeskItem, Stage, Todo, WorkDesk } from './domain/types'
 import { isValidStage, STAGES } from './domain/stage'
@@ -13,6 +13,8 @@ import type { ClaudeRow } from './domain/claude-overview'
 export interface ControlRequest {
   control: string
   cwd?: string
+  /** the tmux session of the terminal it was given in (`workdesk-<id>`): that WorkDesk, also for a Tab moved from another */
+  tmuxSession?: string
   args?: Record<string, unknown>
 }
 
@@ -70,14 +72,14 @@ const summary = (d: WorkDesk, todos: Todo[]) => ({
   todos: d.todoIds.map((id) => todos.find((t) => t.id === id)).filter((t): t is Todo => !!t).map((t) => ({ id: t.id, title: t.title, resolved: t.resolved, ...(t.pr ? { pr: t.pr } : {}) }))
 })
 
-/** The commands a Claude session (or you) in a WorkDesk terminal can give the app. By default they act on the WorkDesk the working directory belongs to. */
+/** The commands a Claude session (or you) in a WorkDesk terminal can give the app. By default they act on the WorkDesk of the terminal, else the one the working directory belongs to. */
 export function createControl(d: ControlDeps): (req: ControlRequest) => Promise<ControlReply> {
-  const fromCwd = async (cwd?: string) => {
+  const fromCwd = async (cwd?: string, tmuxSession?: string) => {
     if (!cwd) return undefined
-    let m = matchCwd(d.root, d.desks(), cwd)
+    let m = matchHook(d.root, d.desks(), cwd, tmuxSession)
     if (!m) {
       const [real, realRoot] = await Promise.all([realpath(cwd).catch(() => cwd), realpath(d.root).catch(() => d.root)])
-      if (real.startsWith(realRoot + '/')) m = matchCwd(d.root, d.desks(), resolve(d.root, real.slice(realRoot.length + 1)))
+      if (real.startsWith(realRoot + '/')) m = matchHook(d.root, d.desks(), resolve(d.root, real.slice(realRoot.length + 1)))
     }
     return m
   }
@@ -90,7 +92,7 @@ export function createControl(d: ControlDeps): (req: ControlRequest) => Promise<
       if (!hit) throw new Error(`No WorkDesk "${want}" (or more than one with that name; use its id)`)
       return hit
     }
-    const m = await fromCwd(req.cwd)
+    const m = await fromCwd(req.cwd, req.tmuxSession)
     const hit = m && desks.find((x) => x.id === m.deskId)
     if (!hit) throw new Error('This folder is not in a WorkDesk; run it in a WorkDesk terminal or pass --desk <id>')
     return hit
@@ -103,7 +105,7 @@ export function createControl(d: ControlDeps): (req: ControlRequest) => Promise<
       if (!hit) throw new Error(`"${given}" is not a Branch folder of ${desk.name}`)
       return hit.path
     }
-    const m = await fromCwd(req.cwd)
+    const m = await fromCwd(req.cwd, req.tmuxSession)
     if (m?.deskId === desk.id && m.branchPath) return m.branchPath
     if (desk.branches.length === 1) return desk.branches[0].path
     throw new Error(`${desk.name} has ${desk.branches.length} Branch folders; pass --root <project or path>`)
@@ -236,7 +238,7 @@ export function createControl(d: ControlDeps): (req: ControlRequest) => Promise<
           const pr = parsePrRef(str(a.pr) ?? '')
           if (!pr) throw new Error('Give the pull request as its GitHub address or as owner/repo#12')
           if ((desk.items ?? []).some((i) => i.kind === 'pr' && i.id === pr.id)) return { ok: true, data: { pr: pr.id, desk: desk.id, already: true } }
-          await d.addPr(desk.id, { kind: 'pr', id: pr.id, title: str(a.title) ?? pr.id, url: pr.url, role: 'mine' })
+          await d.addPr(desk.id, { kind: 'pr', id: pr.id, title: str(a.title) ?? pr.id, url: pr.url, role: a.role === 'review' ? 'review' : 'mine' })
           return { ok: true, data: { pr: pr.id, desk: desk.id } }
         }
         case 'todo.resolve': {
@@ -311,6 +313,7 @@ export function parseControlRequest(raw: unknown): ControlRequest | undefined {
   return {
     control: r.control,
     cwd: typeof r.cwd === 'string' ? r.cwd : undefined,
+    ...(typeof r.tmuxSession === 'string' && r.tmuxSession ? { tmuxSession: r.tmuxSession } : {}),
     args: typeof r.args === 'object' && r.args !== null ? (r.args as Record<string, unknown>) : {}
   }
 }

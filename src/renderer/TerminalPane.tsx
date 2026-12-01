@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { pollWhileFocused } from './poll'
 import { setTerminalTitle } from './terminal-titles'
 import { HiddenOutput, useTerminalActive } from './terminal-active'
-import { decodeOsc52, isCopyKey, isTerminalReply, terminalKey } from './terminal-keys'
+import { decodeOsc52, droppedPaths, isCopyKey, isTerminalReply, terminalKey } from './terminal-keys'
 import { COPY_KEY, END_SELECTION_KEY, isMouseReport } from '../main/domain/tmux-copy'
 import { currentTheme, onThemeChange } from './theme'
 import { findLinks, type TermRow } from './terminal-links'
@@ -178,6 +178,23 @@ export function TerminalPane({ deskId, paneId, cwd, viewId }: Props) {
     const onMouseDown = (e: MouseEvent) => (selecting ||= e.button === 0 && !e.altKey)
     const box = host.current!
     box.addEventListener('mousedown', onMouseDown, true)
+    // files dragged in from the Finder are pasted as their paths, as in Terminal.app (Claude attaches a dropped image)
+    const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files')
+    const onDragOver = (e: DragEvent) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      e.dataTransfer!.dropEffect = 'copy'
+    }
+    const onDrop = (e: DragEvent) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      const text = droppedPaths([...e.dataTransfer!.files].map((f) => api.pathForFile(f)))
+      if (!text) return
+      term.paste(text)
+      term.focus()
+    }
+    box.addEventListener('dragover', onDragOver)
+    box.addEventListener('drop', onDrop)
     const input = term.onData((data) => {
       if (replaying > 0 && isTerminalReply(data)) return
       if (selecting && !isMouseReport(data)) {
@@ -208,6 +225,8 @@ export function TerminalPane({ deskId, paneId, cwd, viewId }: Props) {
     return () => {
       observer.disconnect()
       box.removeEventListener('mousedown', onMouseDown, true)
+      box.removeEventListener('dragover', onDragOver)
+      box.removeEventListener('drop', onDrop)
       area.removeEventListener('focus', onFocus)
       area.removeEventListener('blur', onBlur)
       api.paneFocus(deskId, paneId, false)
